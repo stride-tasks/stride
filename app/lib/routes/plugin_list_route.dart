@@ -72,11 +72,7 @@ class _PluginListRouteState extends State<PluginListRoute> {
               dialogTitle: 'Import Plugin',
             );
 
-            if (result == null) {
-              return;
-            }
-
-            final file = result.files.firstOrNull;
+            final file = result.firstOrNull;
             if (file == null) {
               Log.error('plugin file not selected.');
               return;

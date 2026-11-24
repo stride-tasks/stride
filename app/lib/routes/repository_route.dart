@@ -165,7 +165,7 @@ class RepositoryRoute extends StatelessWidget {
         type: FileType.custom,
         allowedExtensions: const ['json'],
       );
-      final file = result?.files.firstOrNull;
+      final file = result.firstOrNull;
       if (file == null) return;
 
       final decoded = jsonDecode(await file.xFile.readAsString());

@@ -6,7 +6,7 @@ import FlutterMacOS
 import Foundation
 
 import connectivity_plus
-import file_picker
+import file_picker_darwin
 import flutter_local_notifications
 import shared_preferences_foundation
 import url_launcher_macos
