@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:stride/api.dart';
 import 'package:stride/utils/extensions.dart';
 import 'package:url_launcher/url_launcher.dart';

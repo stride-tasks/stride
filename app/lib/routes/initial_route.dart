@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:stride/routes/repository_new_route.dart';
 import 'package:stride/widgets/custom_app_bar.dart';
 

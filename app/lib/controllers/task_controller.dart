@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' hide Notification;
+import 'package:material_ui/material_ui.dart' hide Notification;
 import 'package:stride/api.dart';
 import 'package:stride/context.dart';
 import 'package:stride/logging.dart';
