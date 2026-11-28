@@ -4,7 +4,7 @@ publish_to: "none"
 homepage: https://github.com/stride-tasks/stride
 repository: https://github.com/stride-tasks/stride
 
-version: 0.0.1-dev.2+5
+version: 0.1.0-dev.1+6
 
 environment:
   sdk: ">=3.14.0 <4.0.0"
