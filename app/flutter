@@ -1,6 +1,6 @@
 #!/bin/sh
 
-VERSION=3.50.0
+VERSION=3.50.1
 
 APP_DIR="$( cd "$( dirname "$0" )" && pwd )"
 PROJECT_DIR="$( cd "$APP_DIR/.." && pwd )"
