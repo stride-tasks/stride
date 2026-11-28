@@ -101,9 +101,8 @@ androidComponents {
             def baseAbiVersionCode = abiCodes[abi]
 
             if (baseAbiVersionCode != null) {
-                output.versionCode.set(
-                    output.versionCode.map { it * 10 + baseAbiVersionCode }
-                )
+                def baseVersionCode = output.versionCode.get()
+                output.versionCode.set(baseVersionCode * 10 + baseAbiVersionCode)
             }
         }
     }
