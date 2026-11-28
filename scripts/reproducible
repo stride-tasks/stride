@@ -45,6 +45,8 @@ fi
 
 ./scripts/rustup-setup
 ./app/flutter pub get --enforce-lockfile
+# see https://github.com/flutter/flutter/issues/169336
+./app/flutter build $@ --config-only
 ./app/flutter build $@ --no-pub
 
 rm -rf "$PROJECT_DIR"/app/reproducible/apks
