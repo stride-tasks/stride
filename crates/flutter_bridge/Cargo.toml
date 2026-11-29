@@ -12,7 +12,7 @@ rust-version.workspace = true
 publish = false
 
 [lib]
-crate-type = ["lib", "cdylib", "staticlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 stride_api.workspace = true
