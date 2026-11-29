@@ -53,7 +53,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: app/.flutter
-          key: ${{ runner.os }}-flutter-sdk-${{ hashFiles('app/flutter') }}
+          key: ${{ runner.os }}-appimage-flutter-sdk-${{ hashFiles('app/flutter') }}
+          restore-keys:
+            ${{ runner.os }}-appimage-flutter-sdk-
 
       - name: Cache Flutter pub
         uses: actions/cache@v6
@@ -61,7 +63,9 @@ jobs:
           path: |
             ~/.pub-cache
             **/.dart_tool
-          key: ${{ runner.os }}-flutter-pub-${{ hashFiles('**/pubspec.lock') }}
+          key: ${{ runner.os }}-appimage-flutter-pub-${{ hashFiles('**/pubspec.lock') }}
+          restore-keys:
+            ${{ runner.os }}-appimage-flutter-pub-
 
       - name: Build AppImage
         id: appimage
@@ -122,7 +126,9 @@ jobs:
       - name: Cache Cargo target
         uses: actions/cache@v6
         with:
-          path: target
+          path: |
+            /tmp/org.stridetasks.stride/target
+            /tmp/org.stridetasks.stride.dev/target
           key: ${{ runner.os }}-android-cargo-target-${{ hashFiles('Cargo.lock', 'crates/flutter_bridge/rust-toolchain.toml') }}
           restore-keys: |
             ${{ runner.os }}-android-cargo-target-
@@ -130,16 +136,21 @@ jobs:
       - name: Cache Flutter SDK
         uses: actions/cache@v6
         with:
-          path: app/.flutter
-          key: ${{ runner.os }}-flutter-sdk-${{ hashFiles('app/flutter') }}
+          path: |
+            /tmp/org.stridetasks.stride/app/.flutter
+            /tmp/org.stridetasks.stride.dev/app/.flutter
+          key: ${{ runner.os }}-android-flutter-sdk-${{ hashFiles('app/flutter') }}
+          restore-keys: |
+            ${{ runner.os }}-android-flutter-sdk-
 
       - name: Cache Flutter pub
         uses: actions/cache@v6
         with:
           path: |
             ~/.pub-cache
-            **/.dart_tool
-          key: ${{ runner.os }}-flutter-pub-${{ hashFiles('**/pubspec.lock') }}
+            /tmp/org.stridetasks.stride/app/**/.dart_tool
+            /tmp/org.stridetasks.stride.dev/app/**/.dart_tool
+          key: ${{ runner.os }}-android-flutter-pub-${{ hashFiles('**/pubspec.lock') }}
 
       - name: Cache Gradle
         uses: actions/cache@v6
@@ -147,7 +158,9 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle
+          key: ${{ runner.os }}-android-gradle
+          restore-keys: |
+            ${{ runner.os }}-android-gradle-
 
       - name: Build APKs
         env:
