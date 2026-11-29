@@ -50,6 +50,12 @@ jobs:
             ForEach-Object {
               Add-Content -LiteralPath $env:GITHUB_ENV -Value $_
             }
+          $msvcPath = cmd.exe /s /c "`"$developerCommand`" -arch=x64 -host_arch=x64 && where link.exe"
+          $msvcLink = $msvcPath | Where-Object { $_ -match 'Microsoft Visual Studio' } | Select-Object -First 1
+          if (-not $msvcLink) {
+            throw 'MSVC link.exe was not found.'
+          }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$msvcLink"
 
       - name: Validate Strawberry Perl
         shell: pwsh
