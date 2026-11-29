@@ -19,6 +19,22 @@ if [[ "${GITHUB_EVENT_NAME:-}" == "release" && -z "${MSIX_CERTIFICATE_BASE64:-}"
   exit 1
 fi
 
+if [[ -z "${OPENSSL_SRC_PERL:-}" ]]; then
+  echo "OPENSSL_SRC_PERL is not configured." >&2
+  exit 1
+fi
+STRAWBERRY_PERL_PATH="$(cygpath -u "$OPENSSL_SRC_PERL")"
+STRAWBERRY_PERL_DIR="${STRAWBERRY_PERL_PATH%/*}"
+export PATH="$STRAWBERRY_PERL_DIR:$PATH"
+export PERL="$OPENSSL_SRC_PERL"
+PERL_ON_PATH="$(command -v perl)"
+PERL_OS_NAME="$("$PERL_ON_PATH" -MConfig -e 'print $Config{osname}')"
+if [[ "$PERL_OS_NAME" != MSWin32 ]]; then
+  echo "OpenSSL requires native Windows Perl; resolved $PERL_ON_PATH ($PERL_OS_NAME)." >&2
+  exit 1
+fi
+echo "Using native Windows Perl: $PERL_ON_PATH"
+
 VERSION="$(sed -nE 's/^version:[[:space:]]*([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?(\+([0-9]+))?[[:space:]]*$/\1.\2.\3.\6/p' "$APP_DIR/pubspec.yaml")"
 if [[ -z "$VERSION" ]]; then
   echo "Expected a valid version in app/pubspec.yaml." >&2
