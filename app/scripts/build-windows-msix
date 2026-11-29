@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+APP_DIR="$(cd "$SCRIPTS_DIR/.." && pwd)"
+FLUTTER="$APP_DIR/flutter"
+CERTIFICATE=
+
+cleanup() {
+  if [[ -n "$CERTIFICATE" && -e "$CERTIFICATE" ]]; then
+    rm -f "$CERTIFICATE"
+  fi
+}
+trap cleanup EXIT
+
+if [[ "${GITHUB_EVENT_NAME:-}" == "release" && -z "${MSIX_CERTIFICATE_BASE64:-}" ]]; then
+  echo "MSIX_CERTIFICATE_BASE64 is required for release builds." >&2
+  exit 1
+fi
+
+VERSION="$(sed -nE 's/^version:[[:space:]]*([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?(\+([0-9]+))?[[:space:]]*$/\1.\2.\3.\6/p' "$APP_DIR/pubspec.yaml")"
+if [[ -z "$VERSION" ]]; then
+  echo "Expected a valid version in app/pubspec.yaml." >&2
+  exit 1
+fi
+if [[ "$VERSION" == *. ]]; then
+  VERSION="${VERSION}0"
+fi
+
+cd "$APP_DIR"
+"$FLUTTER" config --no-analytics
+"$FLUTTER" pub get --enforce-lockfile
+"$FLUTTER" build windows --release --no-pub
+
+MSIX_ARGS=(
+  run msix:create
+  --build-windows false
+  --install-certificate false
+  "--version=$VERSION"
+)
+
+if [[ -n "${MSIX_CERTIFICATE_BASE64:-}" ]]; then
+  if [[ -z "${MSIX_CERTIFICATE_PASSWORD:-}" ]]; then
+    echo "MSIX_CERTIFICATE_PASSWORD is required when MSIX_CERTIFICATE_BASE64 is set." >&2
+    exit 1
+  fi
+  CERTIFICATE="$(mktemp --suffix=.pfx)"
+  printf '%s' "$MSIX_CERTIFICATE_BASE64" | base64 --decode >"$CERTIFICATE"
+  MSIX_ARGS+=(
+    "--certificate-path=$CERTIFICATE"
+    "--certificate-password=$MSIX_CERTIFICATE_PASSWORD"
+  )
+fi
+
+"$FLUTTER" pub "${MSIX_ARGS[@]}"
