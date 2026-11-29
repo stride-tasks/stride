@@ -40,6 +40,17 @@ jobs:
           path: app/.flutter
           key: ${{ runner.os }}-windows-flutter-sdk-${{ hashFiles('app/flutter') }}
 
+      - name: Setup MSVC developer environment
+        shell: pwsh
+        run: |
+          $installationPath = vswhere -latest -products * -property installationPath -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64
+          $developerCommand = Join-Path $installationPath 'Common7\Tools\VsDevCmd.bat'
+          cmd.exe /s /c "`"$developerCommand`" -arch=x64 -host_arch=x64 && set" |
+            Where-Object { $_ -match '^([^=]+)=(.*)$' } |
+            ForEach-Object {
+              Add-Content -LiteralPath $env:GITHUB_ENV -Value $_
+            }
+
       - name: Validate Strawberry Perl
         shell: pwsh
         run: |
@@ -51,11 +62,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "Strawberry Perl failed with exit code $LASTEXITCODE"
           }
+          $osName = & $perl -MConfig -e 'print $Config{osname}'
+          if ($osName -ne 'MSWin32') {
+            throw "Expected native Windows Perl, got: $osName"
+          }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value (Split-Path $perl)
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "OPENSSL_SRC_PERL=$perl"
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "PERL=$perl"
 
       - name: Build Windows MSIX
         shell: bash
         env:
-          OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
           MSIX_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CODE_SIGNING_CERTIFICATE }}
           MSIX_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CODE_SIGNING_PASSWORD }}
         run: ./app/scripts/build-windows-msix
