@@ -20,7 +20,7 @@ permissions:
   contents: write
 
 jobs:
-  appimage:
+  build-appimage:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -89,7 +89,7 @@ jobs:
           file: ${{ steps.appimage.outputs.artifact }}
           tag: ${{ github.ref }}
 
-  build:
+  build-android:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: true
@@ -270,7 +270,7 @@ jobs:
 
   publish-development:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [appimage, build]
+    needs: [build-appimage, build-android]
     runs-on: ubuntu-latest
     steps:
       - name: Download development artifacts
@@ -323,7 +323,7 @@ jobs:
     if: >-
       ${{
         always() &&
-        needs.build.result == 'success' &&
+        needs.build-android.result == 'success' &&
         (
           github.event_name == 'release' ||
           (
@@ -333,7 +333,7 @@ jobs:
           )
         )
       }}
-    needs: [build, publish-development]
+    needs: [build-android, publish-development]
     runs-on: ubuntu-latest
     steps:
       - name: Trigger F-Droid rebuild
