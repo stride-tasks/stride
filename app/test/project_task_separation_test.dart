@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stride/api.dart';
 import 'package:stride/routes/tasks_route.dart';
-import 'package:stride/setting.dart';
 import 'package:uuid/uuid.dart';
 
 void main() {
