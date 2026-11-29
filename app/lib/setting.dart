@@ -11,11 +11,16 @@ class Setting {
   static const periodicSyncIntervalKey = 'app:periodic-sync-interval';
   static const darkModeKey = 'app:dark-mode';
 
+  static const separateTasksByKey = 'app:separate-tasks-by';
+  static const separateTasksByNone = 'none';
+  static const separateTasksByProject = 'project';
+
   static const keys = [
     currentRepositoryKey,
     periodicSyncKey,
     periodicSyncIntervalKey,
     darkModeKey,
+    separateTasksByKey,
   ];
 
   static const _unset = Object();
@@ -24,12 +29,14 @@ class Setting {
   final bool periodicSync;
   final int periodicSyncInterval;
   final bool darkMode;
+  final String separateTasksBy;
 
   const Setting({
     this.currentRepository,
     this.periodicSync = false,
     this.periodicSyncInterval = 300,
     this.darkMode = true,
+    this.separateTasksBy = separateTasksByNone,
   });
 
   /// Passing `null` as [currentRepository] clears it.
@@ -38,6 +45,7 @@ class Setting {
     bool? periodicSync,
     int? periodicSyncInterval,
     bool? darkMode,
+    String? separateTasksBy,
   }) {
     return Setting(
       currentRepository: identical(currentRepository, _unset)
@@ -46,6 +54,7 @@ class Setting {
       periodicSync: periodicSync ?? this.periodicSync,
       periodicSyncInterval: periodicSyncInterval ?? this.periodicSyncInterval,
       darkMode: darkMode ?? this.darkMode,
+      separateTasksBy: separateTasksBy ?? this.separateTasksBy,
     );
   }
 
@@ -70,6 +79,10 @@ class Setting {
         return copyWith(darkMode: value);
       case (darkModeKey, null):
         return copyWith(darkMode: const Setting().darkMode);
+      case (separateTasksByKey, ConfigValue_String(:final value)):
+        return copyWith(separateTasksBy: value);
+      case (separateTasksByKey, null):
+        return copyWith(separateTasksBy: const Setting().separateTasksBy);
       default:
         return this;
     }
@@ -83,6 +96,7 @@ class Setting {
     periodicSyncKey: ConfigValue.boolean(value: periodicSync),
     periodicSyncIntervalKey: ConfigValue.integer(value: periodicSyncInterval),
     darkModeKey: ConfigValue.boolean(value: darkMode),
+    separateTasksByKey: ConfigValue.string(value: separateTasksBy),
   };
 
   @override
@@ -91,7 +105,8 @@ class Setting {
       other.currentRepository == currentRepository &&
       other.periodicSync == periodicSync &&
       other.periodicSyncInterval == periodicSyncInterval &&
-      other.darkMode == darkMode;
+      other.darkMode == darkMode &&
+      other.separateTasksBy == separateTasksBy;
 
   @override
   int get hashCode => Object.hash(
@@ -99,6 +114,7 @@ class Setting {
     periodicSync,
     periodicSyncInterval,
     darkMode,
+    separateTasksBy,
   );
 }
 
