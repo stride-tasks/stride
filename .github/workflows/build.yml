@@ -265,7 +265,7 @@ jobs:
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: "mapping.tar.gz"
-          asset_name: mapping.tar.gz
+          asset_name: stride-apk-mapping.tar.gz
           tag: ${{ github.ref }}
 
   publish-development:
