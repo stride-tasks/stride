@@ -26,6 +26,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Cache Cargo target
+        uses: actions/cache@v6
+        with:
+          path: target
+          key: ${{ runner.os }}-windows-cargo-target-${{ hashFiles('Cargo.lock', 'crates/flutter_bridge/rust-toolchain.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-windows-cargo-target-
+
       - name: Cache Flutter SDK
         uses: actions/cache@v6
         with:
