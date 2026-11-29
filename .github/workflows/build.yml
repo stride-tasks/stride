@@ -40,6 +40,18 @@ jobs:
           path: app/.flutter
           key: ${{ runner.os }}-windows-flutter-sdk-${{ hashFiles('app/flutter') }}
 
+      - name: Validate Strawberry Perl
+        shell: pwsh
+        run: |
+          $perl = 'C:\Strawberry\perl\bin\perl.exe'
+          if (-not (Test-Path -LiteralPath $perl -PathType Leaf)) {
+            throw "Strawberry Perl not found: $perl"
+          }
+          & $perl -v
+          if ($LASTEXITCODE -ne 0) {
+            throw "Strawberry Perl failed with exit code $LASTEXITCODE"
+          }
+
       - name: Build Windows MSIX
         shell: bash
         env:
