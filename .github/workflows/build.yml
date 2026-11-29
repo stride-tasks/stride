@@ -20,6 +20,59 @@ permissions:
   contents: write
 
 jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Cache Flutter SDK
+        uses: actions/cache@v6
+        with:
+          path: app/.flutter
+          key: ${{ runner.os }}-windows-flutter-sdk-${{ hashFiles('app/flutter') }}
+
+      - name: Build Windows MSIX
+        shell: bash
+        env:
+          MSIX_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CODE_SIGNING_CERTIFICATE }}
+          MSIX_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CODE_SIGNING_PASSWORD }}
+        run: ./app/scripts/build-windows-msix
+
+      - name: Validate Windows MSIX
+        shell: pwsh
+        run: |
+          $package = Resolve-Path app/build/windows/installer/stride-windows-x64.msix
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead($package)
+          try {
+            $entries = @($archive.Entries | ForEach-Object FullName)
+            foreach ($file in @('AppxManifest.xml', 'stride.exe', 'flutter_windows.dll', 'data/app.so', 'data/icudtl.dat')) {
+              if ($file -notin $entries) { throw "MSIX file missing: $file" }
+            }
+          }
+          finally {
+            $archive.Dispose()
+          }
+          $signature = Get-AuthenticodeSignature $package
+          if (-not $signature.SignerCertificate) { throw 'MSIX is not signed.' }
+
+      - name: Upload Windows artifact
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: stride-windows-installer
+          path: app/build/windows/installer/stride-windows-x64.msix
+          if-no-files-found: error
+
+      - name: Upload Windows MSIX to release
+        if: github.event_name == 'release'
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: app/build/windows/installer/stride-windows-x64.msix
+          tag: ${{ github.ref }}
+
   build-appimage:
     runs-on: ubuntu-24.04
     steps:
@@ -276,7 +329,7 @@ jobs:
 
   publish-development:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build-appimage, build-android]
+    needs: [build-appimage, build-android, build-windows]
     runs-on: ubuntu-latest
     steps:
       - name: Download development artifacts
