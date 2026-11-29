@@ -2,7 +2,9 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:stride/api.dart';
+import 'package:stride/context.dart';
 import 'package:stride/controllers/task_controller.dart';
+import 'package:stride/setting.dart';
 
 class TaskFilterRoute extends StatefulWidget {
   const TaskFilterRoute({super.key});
@@ -14,6 +16,7 @@ class TaskFilterRoute extends StatefulWidget {
 class _TaskFilterRouteState extends State<TaskFilterRoute> {
   final TextEditingController searchController = TextEditingController();
   Set<TaskStatus> status = <TaskStatus>{TaskStatus.pending};
+  late String separateTasksBy;
 
   @override
   void initState() {
@@ -24,6 +27,7 @@ class _TaskFilterRouteState extends State<TaskFilterRoute> {
       searchController.text = search;
       status = statuses.toSet();
     }
+    separateTasksBy = RustContext.setting.value.separateTasksBy;
   }
 
   @override
@@ -37,73 +41,100 @@ class _TaskFilterRouteState extends State<TaskFilterRoute> {
     final isMobilePlatform = Platform.isAndroid || Platform.isIOS;
     return Scaffold(
       appBar: AppBar(title: const Text('Filters')),
-      body: Padding(
-            padding: const EdgeInsets.symmetric(
-              vertical: 20.0,
-              horizontal: 10.0,
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 20.0, horizontal: 10.0),
+        child: Column(
+          children: [
+            TextField(
+              controller: searchController,
+              autofocus: true,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                labelText: 'Search',
+              ),
             ),
-            child: Column(
-              children: [
-                TextField(
-                  controller: searchController,
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    labelText: 'Search',
-                  ),
+            const SizedBox(height: 8.0),
+            SegmentedButton<TaskStatus>(
+              segments: <ButtonSegment<TaskStatus>>[
+                ButtonSegment<TaskStatus>(
+                  value: TaskStatus.pending,
+                  icon: const Icon(Icons.calendar_month),
+                  label: isMobilePlatform ? null : const Text('Pending'),
+                  tooltip: 'Pending',
                 ),
-                const SizedBox(height: 8.0),
-                SegmentedButton<TaskStatus>(
-                  segments: <ButtonSegment<TaskStatus>>[
-                    ButtonSegment<TaskStatus>(
-                      value: TaskStatus.pending,
-                      icon: const Icon(Icons.calendar_month),
-                      label: isMobilePlatform ? null : const Text('Pending'),
-                      tooltip: 'Pending',
-                    ),
-                    ButtonSegment<TaskStatus>(
-                      value: TaskStatus.done,
-                      icon: const Icon(Icons.check_box),
-                      label: isMobilePlatform ? null : const Text('Done'),
-                      tooltip: 'Done',
-                    ),
-                    ButtonSegment<TaskStatus>(
-                      value: TaskStatus.deleted,
-                      icon: const Icon(Icons.delete),
-                      label: isMobilePlatform ? null : const Text('Deleted'),
-                      tooltip: 'Deleted',
-                    ),
-                    // TODO: Uncomment when waiting and recurring tasks are implemented.
-                    // ButtonSegment<TaskStatus>(
-                    //   value: TaskStatus.waiting,
-                    //   icon: const Icon(Icons.alarm),
-                    //   label: isMobilePlatform ? null : const Text('Waiting'),
-                    //   tooltip: 'Waiting',
-                    // ),
-                    // ButtonSegment<TaskStatus>(
-                    //   value: TaskStatus.recurring,
-                    //   icon: const Icon(Icons.repeat_on),
-                    //   label: isMobilePlatform ? null : const Text('Recurring'),
-                    //   tooltip: 'Recurring',
-                    // ),
-                  ],
-                  selected: status,
-                  onSelectionChanged: (newSelection) {
-                    setState(() {
-                      status = newSelection;
-                    });
-                  },
-                  multiSelectionEnabled: true,
-                  showSelectedIcon: !isMobilePlatform,
-                  selectedIcon: const Icon(Icons.check),
+                ButtonSegment<TaskStatus>(
+                  value: TaskStatus.done,
+                  icon: const Icon(Icons.check_box),
+                  label: isMobilePlatform ? null : const Text('Done'),
+                  tooltip: 'Done',
                 ),
-                const SizedBox(height: 10.0),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: _actions(context),
+                ButtonSegment<TaskStatus>(
+                  value: TaskStatus.deleted,
+                  icon: const Icon(Icons.delete),
+                  label: isMobilePlatform ? null : const Text('Deleted'),
+                  tooltip: 'Deleted',
                 ),
+                // TODO: Uncomment when waiting and recurring tasks are implemented.
+                // ButtonSegment<TaskStatus>(
+                //   value: TaskStatus.waiting,
+                //   icon: const Icon(Icons.alarm),
+                //   label: isMobilePlatform ? null : const Text('Waiting'),
+                //   tooltip: 'Waiting',
+                // ),
+                // ButtonSegment<TaskStatus>(
+                //   value: TaskStatus.recurring,
+                //   icon: const Icon(Icons.repeat_on),
+                //   label: isMobilePlatform ? null : const Text('Recurring'),
+                //   tooltip: 'Recurring',
+                // ),
               ],
+              selected: status,
+              onSelectionChanged: (newSelection) {
+                setState(() {
+                  status = newSelection;
+                });
+              },
+              multiSelectionEnabled: true,
+              showSelectedIcon: !isMobilePlatform,
+              selectedIcon: const Icon(Icons.check),
             ),
+            const SizedBox(height: 10.0),
+            DropdownButtonFormField<String>(
+              initialValue: separateTasksBy,
+              decoration: const InputDecoration(
+                labelText: 'Separate tasks by',
+                prefixIcon: Icon(Icons.folder_open),
+              ),
+              items: [
+                const DropdownMenuItem(
+                  value: Setting.separateTasksByNone,
+                  child: Text('None'),
+                ),
+                const DropdownMenuItem(
+                  value: Setting.separateTasksByProject,
+                  child: Text('Project'),
+                ),
+                if (separateTasksBy != Setting.separateTasksByNone &&
+                    separateTasksBy != Setting.separateTasksByProject)
+                  DropdownMenuItem(
+                    value: separateTasksBy,
+                    child: Text('Unknown: $separateTasksBy'),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() {
+                  separateTasksBy = value;
+                });
+              },
+            ),
+            const SizedBox(height: 10.0),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: _actions(context),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -113,14 +144,19 @@ class _TaskFilterRouteState extends State<TaskFilterRoute> {
       ElevatedButton.icon(
         icon: const Icon(Icons.check),
         label: const Text('Apply'),
-        onPressed: () {
-          context.taskController.filter(
+        onPressed: () async {
+          RustContext.setting.value = RustContext.setting.value.copyWith(
+            separateTasksBy: separateTasksBy,
+          );
+          await context.taskController.filter(
             TaskQuery.filter(
               search: searchController.text,
               statuses: status.toList(),
             ),
           );
-          Navigator.popUntil(context, (route) => route.isFirst);
+          if (context.mounted) {
+            Navigator.popUntil(context, (route) => route.isFirst);
+          }
         },
       ),
     ];
