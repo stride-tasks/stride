@@ -1,5 +1,5 @@
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:stride/api.dart';
 import 'package:stride/context.dart';
 import 'package:stride/logging.dart';
@@ -72,11 +72,7 @@ class _PluginListRouteState extends State<PluginListRoute> {
               dialogTitle: 'Import Plugin',
             );
 
-            if (result == null) {
-              return;
-            }
-
-            final file = result.files.firstOrNull;
+            final file = result.firstOrNull;
             if (file == null) {
               Log.error('plugin file not selected.');
               return;

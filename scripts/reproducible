@@ -30,10 +30,22 @@ else
     echo "INFO: Reusing existing build directory $BUILD_DIR"
 fi
 
-if [ ! -e "$BUILD_DIR" ]; then
-    COMMIT="$(git rev-parse HEAD)"
-    ORIGIN="$(git remote get-url origin)"
-    git clone --filter=blob:none --reference-if-able "$PROJECT_DIR" "$ORIGIN" "$BUILD_DIR"
+COMMIT="$(git rev-parse HEAD)"
+ORIGIN="$(git remote get-url origin)"
+
+if [ ! -e "$BUILD_DIR/.git" ]; then
+    if [ -n "$REUSE_BUILD" ]; then
+        # Cache restores can create this directory before the repository exists.
+        mkdir -p "$BUILD_DIR"
+        git -C "$BUILD_DIR" init
+        git -C "$BUILD_DIR" remote add origin "$ORIGIN"
+        git -C "$BUILD_DIR" fetch --filter=blob:none --no-tags origin "$COMMIT"
+        git -C "$BUILD_DIR" checkout --detach --force "$COMMIT"
+    else
+        git clone --filter=blob:none --reference-if-able "$PROJECT_DIR" "$ORIGIN" "$BUILD_DIR"
+        git -C "$BUILD_DIR" reset --hard "$COMMIT"
+    fi
+else
     git -C "$BUILD_DIR" reset --hard "$COMMIT"
 fi
 
@@ -45,6 +57,8 @@ fi
 
 ./scripts/rustup-setup
 ./app/flutter pub get --enforce-lockfile
+# see https://github.com/flutter/flutter/issues/169336
+./app/flutter build $@ --config-only
 ./app/flutter build $@ --no-pub
 
 rm -rf "$PROJECT_DIR"/app/reproducible/apks

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:stride/context.dart';
 import 'package:stride/controllers/task_controller.dart';
 import 'package:stride/routes/settings_route.dart';

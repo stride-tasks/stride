@@ -4,24 +4,25 @@ publish_to: "none"
 homepage: https://github.com/stride-tasks/stride
 repository: https://github.com/stride-tasks/stride
 
-version: 0.0.1-dev.2+5
+version: 0.1.0-dev.1+6
 
 environment:
-  sdk: ">=3.12.0 <4.0.0"
-  flutter: ">=3.44.0"
+  sdk: ">=3.14.0 <4.0.0"
+  flutter: ">=3.50.1"
 
 dependencies:
   flutter:
     sdk: flutter
 
-  cupertino_icons: ^1.0.8
+  material_ui: ^1.11.1
+  cupertino_icons: ^2.0.0
   ffi: ^2.2.0
   uuid: ^4.6.0
   path: ^1.9.1
   path_provider: ^2.1.6
   freezed_annotation: ^3.1.0
   font_awesome_flutter: ^11.0.0
-  file_picker: ^11.0.3
+  file_picker: ^13.4.1
   qr_flutter: ^4.1.0
   url_launcher: ^6.3.2
   intersperse: ^2.0.0
@@ -29,7 +30,7 @@ dependencies:
   flutter_native_splash: ^2.4.8
   flutter_foreground_task: ^11.0.3
   async: ^2.13.0
-  flutter_local_notifications: ^22.3.0
+  flutter_local_notifications: ^23.0.4
   connectivity_plus: ^7.3.1
 
   native_toolchain_rust: ^1.1.1
@@ -39,12 +40,12 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  # integration_test:
-  #   sdk: flutter
+  integration_test:
+    sdk: flutter
 
   flutter_lints: ^6.0.0
 
-  freezed: ^3.2.4
+  freezed: ^4.0.3
   json_serializable: ^6.14.1
   build_runner: ^2.15.1
 
