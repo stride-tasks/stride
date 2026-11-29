@@ -112,6 +112,12 @@ jobs:
         with:
           cmdline-tools-version: ${{ env.CMDLINE_TOOLS_VERSION }}
 
+      - name: Cache Android NDK
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.ANDROID_HOME }}/ndk/**
+          key: ${{ runner.os }}-${{ runner.arch }}-android-ndk
+
       - name: Install icon generation dependencies
         run: |
           sudo apt-get update
