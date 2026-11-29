@@ -8,6 +8,7 @@ import 'package:stride/controllers/task_controller.dart';
 import 'package:stride/routes/initial_route.dart';
 import 'package:stride/routes/repository_route.dart';
 import 'package:stride/routes/task_route.dart';
+import 'package:stride/setting.dart';
 import 'package:stride/utils/functions.dart';
 import 'package:stride/widgets/custom_app_bar.dart';
 import 'package:stride/widgets/infinite_rotation_animation.dart';
@@ -32,51 +33,92 @@ class _TasksRouteState extends State<TasksRoute> {
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder(
-      valueListenable: context.taskController.state,
-      builder: (context, state, _) => Scaffold(
-        drawer: _drawer(),
-        appBar: CustomAppBar(title: 'Tasks ( ${state.tasks.length} )'),
-        body: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 5.0),
-          child: Column(
-            children: [
-              Expanded(
-                child: ScrollConfiguration(
-                  behavior: ScrollConfiguration.of(context).copyWith(
-                    dragDevices: {
-                      PointerDeviceKind.touch,
-                      PointerDeviceKind.mouse,
-                      PointerDeviceKind.trackpad,
-                      PointerDeviceKind.stylus,
-                    },
-                  ),
-                  child: RefreshIndicator(
-                    onRefresh: _onRefresh,
-                    child: ListView.builder(
-                      itemCount: state.tasks.length + 1,
-                      itemBuilder: (context, index) {
-                        if (index == state.tasks.length) {
-                          return const SizedBox(height: 50);
-                        }
+      valueListenable: RustContext.setting,
+      builder: (context, setting, _) => ValueListenableBuilder(
+        valueListenable: context.taskController.state,
+        builder: (context, state, _) {
+          final entries =
+              setting.separateTasksBy == Setting.separateTasksByProject
+              ? TaskListEntries.byProject(state.tasks)
+              : TaskListEntries.tasks(state.tasks);
+          return Scaffold(
+            drawer: _drawer(),
+            appBar: CustomAppBar(title: 'Tasks ( ${state.tasks.length} )'),
+            body: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5.0),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(context).copyWith(
+                        dragDevices: {
+                          PointerDeviceKind.touch,
+                          PointerDeviceKind.mouse,
+                          PointerDeviceKind.trackpad,
+                          PointerDeviceKind.stylus,
+                        },
+                      ),
+                      child: RefreshIndicator(
+                        onRefresh: _onRefresh,
+                        child: ListView.builder(
+                          itemCount: entries.length + 1,
+                          itemBuilder: (context, index) {
+                            if (index == entries.length) {
+                              return const SizedBox(height: 50);
+                            }
 
-                        return _taskItem(state.tasks[index], context);
-                      },
+                            final entry = entries[index];
+                            if (entry.task case final task?) {
+                              return _taskItem(task, context);
+                            }
+                            return _projectSeparator(entry.project);
+                          },
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
+            floatingActionButton: FloatingActionButton(
+              shape: const CircleBorder(),
+              onPressed: () async {
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (context) => const TaskRoute()),
+                );
+              },
+              child: const Icon(Icons.add_circle, size: 50),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _projectSeparator(String? project) {
+    final theme = Theme.of(context);
+    final label = project == null || project.trim().isEmpty
+        ? 'No project'
+        : project;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
+      child: Row(
+        children: [
+          const Expanded(child: Divider()),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontWeight: .w600,
+              ),
+            ),
           ),
-        ),
-        floatingActionButton: FloatingActionButton(
-          shape: const CircleBorder(),
-          onPressed: () async {
-            await Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (context) => const TaskRoute()),
-            );
-          },
-          child: const Icon(Icons.add_circle, size: 50),
-        ),
+          const Expanded(child: Divider()),
+        ],
       ),
     );
   }
@@ -144,6 +186,33 @@ class _TasksRouteState extends State<TasksRoute> {
 
   CustomDrawer _drawer() {
     return CustomDrawer();
+  }
+}
+
+class TaskListEntries {
+  final String? project;
+  final Task? task;
+
+  const TaskListEntries.task(this.task) : project = null;
+  const TaskListEntries.separator(this.project) : task = null;
+
+  static List<TaskListEntries> tasks(List<Task> tasks) =>
+      tasks.map(TaskListEntries.task).toList();
+
+  static List<TaskListEntries> byProject(List<Task> tasks) {
+    final grouped = <String?, List<Task>>{};
+    for (final task in tasks) {
+      final project = task.project?.trim();
+      final key = project == null || project.isEmpty ? null : project;
+      (grouped[key] ??= []).add(task);
+    }
+
+    return [
+      for (final entry in grouped.entries) ...[
+        TaskListEntries.separator(entry.key),
+        ...entry.value.map(TaskListEntries.task),
+      ],
+    ];
   }
 }
 
