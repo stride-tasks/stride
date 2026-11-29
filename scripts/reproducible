@@ -51,8 +51,13 @@ fi
 
 cd "$BUILD_DIR"
 
+
 if [ "$APPLICATION_ID" != "${STRIDE_APPLICATION_ID:-$APPLICATION_ID}" ]; then
-    ./app/scripts/generate-icons --dev
+    if [ -n "$SKIP_ICON_GENERATION" ]; then
+        echo "INFO: Skipping icon generation..."
+    else
+        ./app/scripts/generate-icons --dev
+    fi
 fi
 
 ./scripts/rustup-setup

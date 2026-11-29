@@ -175,7 +175,7 @@ jobs:
           # Use the same build dir, this speeds up the build process
           export REUSE_BUILD=1
           ./scripts/reproducible apk --release --split-per-abi
-          ./scripts/reproducible apk --release
+          SKIP_ICON_GENERATION=1 ./scripts/reproducible apk --release
 
       - name: Archive mappings
         run: |
