@@ -47,7 +47,7 @@ fi
 cd "$APP_DIR"
 "$FLUTTER" config --no-analytics
 "$FLUTTER" pub get --enforce-lockfile
-"$FLUTTER" build windows --release --no-pub
+"$FLUTTER" build windows --release --no-pub --verbose
 
 MSIX_ARGS=(
   run msix:create
