@@ -35,6 +35,7 @@ jobs:
       - name: Build Windows MSIX
         shell: bash
         env:
+          OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
           MSIX_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CODE_SIGNING_CERTIFICATE }}
           MSIX_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CODE_SIGNING_PASSWORD }}
         run: ./app/scripts/build-windows-msix
