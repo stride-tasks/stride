@@ -703,10 +703,11 @@ packages:
   native_toolchain_rust:
     dependency: "direct main"
     description:
-      name: native_toolchain_rust
-      sha256: "17d083e9d2375d9371b7e23f950746d3dfacc512431f4418a5aa953a73af69a8"
-      url: "https://pub.dev"
-    source: hosted
+      path: native_toolchain_rust
+      ref: "fix/extended-windows-path-to-uri"
+      resolved-ref: da7c03c29f90bd416f3fcb46891a5656b12f95f7
+      url: "https://github.com/HalidOdat/native_toolchain_rust.git"
+    source: git
     version: "1.1.1"
   nm:
     dependency: transitive
