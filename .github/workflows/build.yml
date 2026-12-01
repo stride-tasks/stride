@@ -26,6 +26,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Install FFmpeg
+        shell: pwsh
+        run: choco install ffmpeg --yes --no-progress
+
       - name: Cache Cargo target
         uses: actions/cache@v6
         with:
