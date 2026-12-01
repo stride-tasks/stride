@@ -15,11 +15,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [[ "${GITHUB_EVENT_NAME:-}" == "release" && -z "${MSIX_CERTIFICATE_BASE64:-}" ]]; then
-  echo "MSIX_CERTIFICATE_BASE64 is required for release builds." >&2
-  exit 1
-fi
-
 if [[ -z "${OPENSSL_SRC_PERL:-}" ]]; then
   echo "OPENSSL_SRC_PERL is not configured." >&2
   exit 1
@@ -46,6 +41,12 @@ if [[ "$VERSION" == *. ]]; then
 fi
 
 APPLICATION_ID="${STRIDE_APPLICATION_ID:-org.stridetasks.stride.dev}"
+APPLICATION_VERSION="$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+).*$/\1/p' "$APP_DIR/pubspec.yaml")"
+ARTIFACT_PREFIX=stride
+if [[ "$APPLICATION_ID" == *.dev ]]; then
+  ARTIFACT_PREFIX+=-dev
+fi
+OUTPUT_NAME="${ARTIFACT_PREFIX}-windows-${APPLICATION_VERSION}-x64-installer"
 
 STRIDE_APPLICATION_ID="$APPLICATION_ID" "$PROJECT_DIR/scripts/reproducible" \
   windows --release --verbose \
@@ -58,6 +59,7 @@ MSIX_ARGS=(
   --install-certificate false
   "--version=$VERSION"
   "--identity-name=$APPLICATION_ID"
+  "--output-name=$OUTPUT_NAME"
 )
 
 if [[ -n "${MSIX_CERTIFICATE_BASE64:-}" ]]; then

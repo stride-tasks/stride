@@ -67,7 +67,6 @@ msix_config:
   architecture: x64
   capabilities: internetClient
   output_path: build/windows/installer
-  output_name: stride-windows-x64
   install_certificate: false
   build_windows: false
 
