@@ -26,6 +26,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Enable Git long paths
+        shell: bash
+        run: git config --global core.longpaths true
+
       - name: Install FFmpeg
         shell: bash
         run: |

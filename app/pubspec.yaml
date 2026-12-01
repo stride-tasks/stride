@@ -7,7 +7,7 @@ repository: https://github.com/stride-tasks/stride
 version: 0.1.0-dev.2+7
 
 environment:
-  sdk: ">=3.14.0 <4.0.0"
+  sdk: ">=3.14.0-0 <4.0.0"
   flutter: ">=3.50.1"
 
 dependencies:
