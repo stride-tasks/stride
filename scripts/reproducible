@@ -4,6 +4,7 @@ set -x
 
 SCRIPTS_DIR="$( cd "$( dirname "$0" )" && pwd )"
 PROJECT_DIR="$SCRIPTS_DIR/.."
+TARGET="${1:-}"
 
 APPLICATION_ID="org.stridetasks.stride"
 BUILD_DIR="/tmp/$APPLICATION_ID"
@@ -56,7 +57,7 @@ if [ "$APPLICATION_ID" != "${STRIDE_APPLICATION_ID:-$APPLICATION_ID}" ]; then
     if [ -n "$SKIP_ICON_GENERATION" ]; then
         echo "INFO: Skipping icon generation..."
     else
-        ./app/scripts/generate-icons --dev
+        SKIP_IMAGE_OPTIMIZATION=1 ./app/scripts/generate-icons --dev
     fi
 fi
 
@@ -66,6 +67,16 @@ fi
 ./app/flutter build $@ --config-only
 ./app/flutter build $@ --no-pub
 
-rm -rf "$PROJECT_DIR"/app/reproducible/apks
 mkdir -p "$PROJECT_DIR"/app/build/reproducible
-cp -r app/build/app/outputs/* "$PROJECT_DIR"/app/build/reproducible
+
+case "$TARGET" in
+    apk)
+        rm -rf "$PROJECT_DIR"/app/build/reproducible/flutter-apk \
+            "$PROJECT_DIR"/app/build/reproducible/mapping
+        cp -r app/build/app/outputs/* "$PROJECT_DIR"/app/build/reproducible
+        ;;
+    windows)
+        rm -rf "$PROJECT_DIR"/app/build/windows
+        cp -r app/build/windows "$PROJECT_DIR"/app/build/windows
+        ;;
+esac

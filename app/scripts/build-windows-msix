@@ -4,6 +4,7 @@ set -euo pipefail
 
 SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_DIR="$(cd "$SCRIPTS_DIR/.." && pwd)"
+PROJECT_DIR="$(cd "$APP_DIR/.." && pwd)"
 FLUTTER="$APP_DIR/flutter"
 CERTIFICATE=
 
@@ -44,15 +45,13 @@ if [[ "$VERSION" == *. ]]; then
   VERSION="${VERSION}0"
 fi
 
-cd "$APP_DIR"
-"$FLUTTER" config --no-analytics
-"$FLUTTER" pub get --enforce-lockfile
-
 APPLICATION_ID="${STRIDE_APPLICATION_ID:-org.stridetasks.stride.dev}"
 
-"$FLUTTER" build windows --release --no-pub --verbose \
+STRIDE_APPLICATION_ID="$APPLICATION_ID" "$PROJECT_DIR/scripts/reproducible" \
+  windows --release --verbose \
   "--dart-define=STRIDE_APPLICATION_ID=$APPLICATION_ID"
 
+cd "$APP_DIR"
 MSIX_ARGS=(
   run msix:create
   --build-windows false
