@@ -79,6 +79,7 @@ jobs:
       - name: Build Windows MSIX
         shell: bash
         env:
+          STRIDE_APPLICATION_ID: ${{ github.event_name == 'release' && 'org.stridetasks.stride' || 'org.stridetasks.stride.dev' }}
           MSIX_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CODE_SIGNING_CERTIFICATE }}
           MSIX_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CODE_SIGNING_PASSWORD }}
         run: ./app/scripts/build-windows-msix

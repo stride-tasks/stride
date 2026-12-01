@@ -47,13 +47,18 @@ fi
 cd "$APP_DIR"
 "$FLUTTER" config --no-analytics
 "$FLUTTER" pub get --enforce-lockfile
-"$FLUTTER" build windows --release --no-pub --verbose
+
+APPLICATION_ID="${STRIDE_APPLICATION_ID:-org.stridetasks.stride.dev}"
+
+"$FLUTTER" build windows --release --no-pub --verbose \
+  "--dart-define=STRIDE_APPLICATION_ID=$APPLICATION_ID"
 
 MSIX_ARGS=(
   run msix:create
   --build-windows false
   --install-certificate false
   "--version=$VERSION"
+  "--identity-name=$APPLICATION_ID"
 )
 
 if [[ -n "${MSIX_CERTIFICATE_BASE64:-}" ]]; then

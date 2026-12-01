@@ -4,6 +4,11 @@ import 'dart:math';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:uuid/uuid.dart';
 
+const _applicationId = String.fromEnvironment(
+  'STRIDE_APPLICATION_ID',
+  defaultValue: 'org.stridetasks.stride',
+);
+
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -30,7 +35,7 @@ class NotificationService {
     final windowsSettings = WindowsInitializationSettings(
       appName: 'Stride',
       guid: const Uuid().v4(),
-      appUserModelId: 'org.stridetasks.stride',
+      appUserModelId: _applicationId,
     );
 
     final settings = InitializationSettings(
