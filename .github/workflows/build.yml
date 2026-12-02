@@ -53,7 +53,9 @@ jobs:
       - name: Cache Cargo target
         uses: actions/cache@v6
         with:
-          path: target
+          path: |
+            ${{ runner.temp }}/org.stridetasks.stride/target
+            ${{ runner.temp }}/org.stridetasks.stride.dev/target
           key: ${{ runner.os }}-windows-cargo-target-${{ hashFiles('Cargo.lock', 'crates/flutter_bridge/rust-toolchain.toml') }}
           restore-keys: |
             ${{ runner.os }}-windows-cargo-target-
@@ -61,8 +63,21 @@ jobs:
       - name: Cache Flutter SDK
         uses: actions/cache@v6
         with:
-          path: app/.flutter
+          path: |
+            ${{ runner.temp }}/org.stridetasks.stride/app/.flutter
+            ${{ runner.temp }}/org.stridetasks.stride.dev/app/.flutter
           key: ${{ runner.os }}-windows-flutter-sdk-${{ hashFiles('app/flutter') }}
+          restore-keys: |
+            ${{ runner.os }}-windows-flutter-sdk-
+
+      - name: Cache Flutter pub
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.pub-cache
+            ${{ runner.temp }}/org.stridetasks.stride/app/**/.dart_tool
+            ${{ runner.temp }}/org.stridetasks.stride.dev/app/**/.dart_tool
+          key: ${{ runner.os }}-windows-flutter-pub-${{ hashFiles('**/pubspec.lock') }}
 
       - name: Setup MSVC developer environment
         shell: pwsh
@@ -107,6 +122,7 @@ jobs:
           STRIDE_APPLICATION_ID: ${{ github.event_name == 'release' && 'org.stridetasks.stride' || 'org.stridetasks.stride.dev' }}
           MSIX_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CODE_SIGNING_CERTIFICATE }}
           MSIX_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CODE_SIGNING_PASSWORD }}
+          REUSE_BUILD: 1
         run: |
           if [[ '${{ github.event_name }}' == release && -z "$MSIX_CERTIFICATE_BASE64" ]]; then
             echo 'MSIX_CERTIFICATE_BASE64 is required for release builds.' >&2

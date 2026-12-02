@@ -50,6 +50,9 @@ STRIDE_APPLICATION_ID="$APPLICATION_ID" "$PROJECT_DIR/scripts/reproducible" \
   windows --release --verbose \
   "--dart-define=STRIDE_APPLICATION_ID=$APPLICATION_ID"
 
+rm -rf "$APP_DIR/build/windows"
+cp -r "$APP_DIR/build/reproducible/windows" "$APP_DIR/build/windows"
+
 cd "$APP_DIR"
 MSIX_ARGS=(
   run msix:create

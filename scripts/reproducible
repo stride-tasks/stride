@@ -7,7 +7,11 @@ PROJECT_DIR="$SCRIPTS_DIR/.."
 TARGET="${1:-}"
 
 APPLICATION_ID="org.stridetasks.stride"
-BUILD_DIR="/tmp/$APPLICATION_ID"
+TEMP_DIR=/tmp
+if [ -n "${RUNNER_TEMP:-}" ] && command -v cygpath >/dev/null 2>&1; then
+    TEMP_DIR="$(cygpath -u "$RUNNER_TEMP")"
+fi
+BUILD_DIR="$TEMP_DIR/$APPLICATION_ID"
 
 cd "$PROJECT_DIR"
 
@@ -76,7 +80,7 @@ case "$TARGET" in
         cp -r app/build/app/outputs/* "$PROJECT_DIR"/app/build/reproducible
         ;;
     windows)
-        rm -rf "$PROJECT_DIR"/app/build/windows
-        cp -r app/build/windows "$PROJECT_DIR"/app/build/windows
+        rm -rf "$PROJECT_DIR"/app/build/reproducible/windows
+        cp -r app/build/windows "$PROJECT_DIR"/app/build/reproducible/windows
         ;;
 esac
