@@ -81,7 +81,7 @@ if [[ -z "$SIGNTOOL" ]]; then
 fi
 
 sign_file() {
-  local timestamp_url="${MSIX_TIMESTAMP_URL:-https://timestamp.digicert.com}"
+  local timestamp_url="${MSIX_TIMESTAMP_URL:-http://timestamp.digicert.com}"
   local certificate_path
   local file_path
   local attempt
