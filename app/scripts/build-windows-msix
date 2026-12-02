@@ -9,9 +9,7 @@ FLUTTER="$APP_DIR/flutter"
 CERTIFICATE=
 
 cleanup() {
-  if [[ -n "$CERTIFICATE" && -e "$CERTIFICATE" ]]; then
-    rm -f "$CERTIFICATE"
-  fi
+  [[ -z "$CERTIFICATE" || ! -e "$CERTIFICATE" ]] || rm -f "$CERTIFICATE"
 }
 trap cleanup EXIT
 
@@ -62,17 +60,50 @@ MSIX_ARGS=(
   "--output-name=$OUTPUT_NAME"
 )
 
-if [[ -n "${MSIX_CERTIFICATE_BASE64:-}" ]]; then
-  if [[ -z "${MSIX_CERTIFICATE_PASSWORD:-}" ]]; then
-    echo "MSIX_CERTIFICATE_PASSWORD is required when MSIX_CERTIFICATE_BASE64 is set." >&2
-    exit 1
-  fi
-  CERTIFICATE="$(mktemp --suffix=.pfx)"
-  printf '%s' "$MSIX_CERTIFICATE_BASE64" | base64 --decode >"$CERTIFICATE"
-  MSIX_ARGS+=(
-    "--certificate-path=$CERTIFICATE"
-    "--certificate-password=$MSIX_CERTIFICATE_PASSWORD"
-  )
+if [[ -z "${MSIX_CERTIFICATE_BASE64:-}" || -z "${MSIX_CERTIFICATE_PASSWORD:-}" ]]; then
+  echo "MSIX_CERTIFICATE_BASE64 and MSIX_CERTIFICATE_PASSWORD are required." >&2
+  exit 1
 fi
+CERTIFICATE="$(mktemp --suffix=.pfx)"
+printf '%s' "$MSIX_CERTIFICATE_BASE64" | base64 --decode >"$CERTIFICATE"
+MSIX_ARGS+=(
+  "--certificate-path=$CERTIFICATE"
+  "--certificate-password=$MSIX_CERTIFICATE_PASSWORD"
+)
+
+SIGNTOOL="$(command -v signtool.exe || command -v signtool || true)"
+if [[ -z "$SIGNTOOL" ]]; then
+  echo "signtool.exe is required to sign Windows artifacts." >&2
+  exit 1
+fi
+
+sign_file() {
+  local timestamp_url="${MSIX_TIMESTAMP_URL:-https://timestamp.digicert.com}"
+  local attempt
+
+  for attempt in 1 2 3; do
+    if "$SIGNTOOL" sign \
+      /fd SHA256 \
+      /td SHA256 \
+      /tr "$timestamp_url" \
+      /f "$CERTIFICATE" \
+      /p "$MSIX_CERTIFICATE_PASSWORD" \
+      "$1"; then
+      return
+    fi
+    echo "Signing attempt $attempt failed; retrying..." >&2
+    sleep "$attempt"
+  done
+
+  echo "Failed to timestamp and sign $1 after 3 attempts." >&2
+  exit 1
+}
+
+EXECUTABLE="$(find "$APP_DIR/build/windows" -type f -path '*/runner/Release/stride.exe' -print -quit)"
+if [[ -z "$EXECUTABLE" ]]; then
+  echo "Windows executable not found in app/build/windows." >&2
+  exit 1
+fi
+sign_file "$EXECUTABLE"
 
 "$FLUTTER" pub "${MSIX_ARGS[@]}"

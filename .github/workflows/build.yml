@@ -132,6 +132,12 @@ jobs:
           }
           $signature = Get-AuthenticodeSignature $package
           if (-not $signature.SignerCertificate) { throw 'MSIX is not signed.' }
+          $executable = Get-ChildItem app/build/windows -Filter stride.exe -Recurse -File |
+            Where-Object FullName -Match '[\\/]runner[\\/]Release[\\/]stride.exe$' |
+            Select-Object -First 1
+          if (-not $executable) { throw 'stride.exe was not found.' }
+          $signature = Get-AuthenticodeSignature $executable.FullName
+          if (-not $signature.SignerCertificate) { throw 'stride.exe is not signed.' }
 
       - name: Upload Windows artifact
         if: github.event_name != 'release'
