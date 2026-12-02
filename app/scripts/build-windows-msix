@@ -82,16 +82,21 @@ fi
 
 sign_file() {
   local timestamp_url="${MSIX_TIMESTAMP_URL:-https://timestamp.digicert.com}"
+  local certificate_path
+  local file_path
   local attempt
 
+  certificate_path="$(cygpath -w "$CERTIFICATE")"
+  file_path="$(cygpath -w "$1")"
+
   for attempt in 1 2 3; do
-    if "$SIGNTOOL" sign \
+    if MSYS2_ARG_CONV_EXCL='*' "$SIGNTOOL" sign \
       /fd SHA256 \
       /td SHA256 \
       /tr "$timestamp_url" \
-      /f "$CERTIFICATE" \
+      /f "$certificate_path" \
       /p "$MSIX_CERTIFICATE_PASSWORD" \
-      "$1"; then
+      "$file_path"; then
       return
     fi
     echo "Signing attempt $attempt failed; retrying..." >&2
