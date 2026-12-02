@@ -33,12 +33,21 @@ void main(List<String> args) async {
       });
 
     try {
+      final cargoEnvironment = <String, String>{
+        'CARGO_TARGET_DIR': cargoTarget,
+      };
+      for (final variable in ['OPENSSL_SRC_PERL', 'PERL']) {
+        final value = Platform.environment[variable];
+        if (value != null && value.isNotEmpty) {
+          cargoEnvironment[variable] = value;
+        }
+      }
       await RustBuilder(
         assetName: 'src/stride_flutter_bridge.g.dart',
         cratePath: '../crates/flutter_bridge',
         // @note ensures that Cargo uses the locked versions of dependencies.
         extraCargoBuildArgs: ['--locked'],
-        extraCargoEnvironmentVariables: {'CARGO_TARGET_DIR': cargoTarget},
+        extraCargoEnvironmentVariables: cargoEnvironment,
       ).run(input: input, output: output, logger: logger);
 
       // Cargo refreshes generated files under target during no-op builds.

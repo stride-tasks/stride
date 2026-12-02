@@ -4,9 +4,14 @@ set -x
 
 SCRIPTS_DIR="$( cd "$( dirname "$0" )" && pwd )"
 PROJECT_DIR="$SCRIPTS_DIR/.."
+TARGET="${1:-}"
 
 APPLICATION_ID="org.stridetasks.stride"
-BUILD_DIR="/tmp/$APPLICATION_ID"
+TEMP_DIR=/tmp
+if [ -n "${RUNNER_TEMP:-}" ] && command -v cygpath >/dev/null 2>&1; then
+    TEMP_DIR="$(cygpath -u "$RUNNER_TEMP")"
+fi
+BUILD_DIR="$TEMP_DIR/$APPLICATION_ID"
 
 cd "$PROJECT_DIR"
 
@@ -51,8 +56,13 @@ fi
 
 cd "$BUILD_DIR"
 
+
 if [ "$APPLICATION_ID" != "${STRIDE_APPLICATION_ID:-$APPLICATION_ID}" ]; then
-    ./app/scripts/generate-icons --dev
+    if [ -n "$SKIP_ICON_GENERATION" ]; then
+        echo "INFO: Skipping icon generation..."
+    else
+        SKIP_IMAGE_OPTIMIZATION=1 ./app/scripts/generate-icons --dev
+    fi
 fi
 
 ./scripts/rustup-setup
@@ -61,6 +71,16 @@ fi
 ./app/flutter build $@ --config-only
 ./app/flutter build $@ --no-pub
 
-rm -rf "$PROJECT_DIR"/app/reproducible/apks
 mkdir -p "$PROJECT_DIR"/app/build/reproducible
-cp -r app/build/app/outputs/* "$PROJECT_DIR"/app/build/reproducible
+
+case "$TARGET" in
+    apk)
+        rm -rf "$PROJECT_DIR"/app/build/reproducible/flutter-apk \
+            "$PROJECT_DIR"/app/build/reproducible/mapping
+        cp -r app/build/app/outputs/* "$PROJECT_DIR"/app/build/reproducible
+        ;;
+    windows)
+        rm -rf "$PROJECT_DIR"/app/build/reproducible/windows
+        cp -r app/build/windows "$PROJECT_DIR"/app/build/reproducible/windows
+        ;;
+esac

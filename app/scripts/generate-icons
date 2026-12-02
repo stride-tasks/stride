@@ -84,6 +84,8 @@ cd "$FLUTTER_DIR"
 rm -v "$FLUTTER_DIR/assets/icon/logo.png"
 rm -v "$FLUTTER_DIR/assets/icon/logo_foreground.png"
 
-# Optimize images
-echo -e "\nOptimize images:\n"
-"$PROJECT_DIR"/scripts/optimize-images
+if [ -z "${SKIP_IMAGE_OPTIMIZATION:-}" ]; then
+  # Optimize images
+  echo -e "\nOptimize images:\n"
+  "$PROJECT_DIR"/scripts/optimize-images
+fi

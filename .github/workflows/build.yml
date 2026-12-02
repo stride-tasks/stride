@@ -20,6 +20,157 @@ permissions:
   contents: write
 
 jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Enable Git long paths
+        shell: bash
+        run: git config --global core.longpaths true
+
+      - name: Install FFmpeg
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/ffmpeg.zip"
+          destination="$RUNNER_TEMP/ffmpeg"
+          curl --fail --location --show-error \
+            --output "$archive" \
+            'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-N-129410-g7deb6639f9-win64-gpl.zip'
+
+          echo '18fbb8bf7aea6afd9defd850778e71f5944131b7cab49f5e32931fe8826a3822  '"$archive" | sha256sum --check
+          mkdir -p "$destination"
+          7z x -y "$archive" "-o$destination"
+          ffmpeg="$(find "$destination" -type f -name ffmpeg.exe -print -quit)"
+          if [[ -z "$ffmpeg" ]]; then
+            echo 'FFmpeg was not found in the downloaded archive.' >&2
+            exit 1
+          fi
+          "$ffmpeg" -buildconf 2>&1 | grep -F -- '--enable-librsvg'
+          echo "$(dirname "$ffmpeg")" >> "$GITHUB_PATH"
+
+      - name: Cache Cargo target
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/org.stridetasks.stride/target
+            ${{ runner.temp }}/org.stridetasks.stride.dev/target
+          key: ${{ runner.os }}-windows-cargo-target-${{ hashFiles('Cargo.lock', 'crates/flutter_bridge/rust-toolchain.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-windows-cargo-target-
+
+      - name: Cache Flutter SDK
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/org.stridetasks.stride/app/.flutter
+            ${{ runner.temp }}/org.stridetasks.stride.dev/app/.flutter
+          key: ${{ runner.os }}-windows-flutter-sdk-${{ hashFiles('app/flutter') }}
+          restore-keys: |
+            ${{ runner.os }}-windows-flutter-sdk-
+
+      - name: Cache Flutter pub
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.pub-cache
+            ${{ runner.temp }}/org.stridetasks.stride/app/**/.dart_tool
+            ${{ runner.temp }}/org.stridetasks.stride.dev/app/**/.dart_tool
+          key: ${{ runner.os }}-windows-flutter-pub-${{ hashFiles('**/pubspec.lock') }}
+
+      - name: Setup MSVC developer environment
+        shell: pwsh
+        run: |
+          $installationPath = vswhere -latest -products * -property installationPath -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64
+          $developerCommand = Join-Path $installationPath 'Common7\Tools\VsDevCmd.bat'
+          cmd.exe /s /c "`"$developerCommand`" -arch=x64 -host_arch=x64 && set" |
+            Where-Object { $_ -match '^([^=]+)=(.*)$' } |
+            ForEach-Object {
+              Add-Content -LiteralPath $env:GITHUB_ENV -Value $_
+            }
+          $msvcPath = cmd.exe /s /c "`"$developerCommand`" -arch=x64 -host_arch=x64 && where link.exe"
+          $msvcLink = $msvcPath | Where-Object { $_ -match 'Microsoft Visual Studio' } | Select-Object -First 1
+          if (-not $msvcLink) {
+            throw 'MSVC link.exe was not found.'
+          }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$msvcLink"
+
+      - name: Validate Strawberry Perl
+        shell: pwsh
+        run: |
+          $perl = 'C:\Strawberry\perl\bin\perl.exe'
+          if (-not (Test-Path -LiteralPath $perl -PathType Leaf)) {
+            throw "Strawberry Perl not found: $perl"
+          }
+          & $perl -v
+          if ($LASTEXITCODE -ne 0) {
+            throw "Strawberry Perl failed with exit code $LASTEXITCODE"
+          }
+          $osName = & $perl -MConfig -e 'print $Config{osname}'
+          if ($osName -ne 'MSWin32') {
+            throw "Expected native Windows Perl, got: $osName"
+          }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value (Split-Path $perl)
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "OPENSSL_SRC_PERL=$perl"
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "PERL=$perl"
+
+      - name: Build Windows MSIX
+        id: build-windows-msix
+        shell: bash
+        env:
+          STRIDE_APPLICATION_ID: ${{ github.event_name == 'release' && 'org.stridetasks.stride' || 'org.stridetasks.stride.dev' }}
+          MSIX_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CODE_SIGNING_CERTIFICATE }}
+          MSIX_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CODE_SIGNING_PASSWORD }}
+          REUSE_BUILD: 1
+        run: |
+          if [[ '${{ github.event_name }}' == release && -z "$MSIX_CERTIFICATE_BASE64" ]]; then
+            echo 'MSIX_CERTIFICATE_BASE64 is required for release builds.' >&2
+            exit 1
+          fi
+          ./app/scripts/build-windows-msix
+          echo "path=$(find app/build/windows/installer -maxdepth 1 -name '*.msix' -print -quit)" >> "$GITHUB_OUTPUT"
+
+      - name: Validate Windows MSIX
+        shell: pwsh
+        run: |
+          $package = Resolve-Path '${{ steps.build-windows-msix.outputs.path }}'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead($package)
+          try {
+            $entries = @($archive.Entries | ForEach-Object FullName)
+            foreach ($file in @('AppxManifest.xml', 'stride.exe', 'flutter_windows.dll', 'data/app.so', 'data/icudtl.dat')) {
+              if ($file -notin $entries) { throw "MSIX file missing: $file" }
+            }
+          }
+          finally {
+            $archive.Dispose()
+          }
+          $signature = Get-AuthenticodeSignature $package
+          if (-not $signature.SignerCertificate) { throw 'MSIX is not signed.' }
+          $executable = Get-ChildItem app/build/windows -Filter stride.exe -Recurse -File |
+            Where-Object FullName -Match '[\\/]runner[\\/]Release[\\/]stride.exe$' |
+            Select-Object -First 1
+          if (-not $executable) { throw 'stride.exe was not found.' }
+          $signature = Get-AuthenticodeSignature $executable.FullName
+          if (-not $signature.SignerCertificate) { throw 'stride.exe is not signed.' }
+
+      - name: Upload Windows artifact
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: stride-windows-installer
+          path: ${{ steps.build-windows-msix.outputs.path }}
+          if-no-files-found: error
+
+      - name: Upload Windows MSIX to release
+        if: github.event_name == 'release'
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: ${{ steps.build-windows-msix.outputs.path }}
+          tag: ${{ github.ref }}
+
   build-appimage:
     runs-on: ubuntu-24.04
     steps:
@@ -112,6 +263,12 @@ jobs:
         with:
           cmdline-tools-version: ${{ env.CMDLINE_TOOLS_VERSION }}
 
+      - name: Cache Android NDK
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.ANDROID_HOME }}/ndk/**
+          key: ${{ runner.os }}-${{ runner.arch }}-android-ndk
+
       - name: Install icon generation dependencies
         run: |
           sudo apt-get update
@@ -169,7 +326,7 @@ jobs:
           # Use the same build dir, this speeds up the build process
           export REUSE_BUILD=1
           ./scripts/reproducible apk --release --split-per-abi
-          ./scripts/reproducible apk --release
+          SKIP_ICON_GENERATION=1 ./scripts/reproducible apk --release
 
       - name: Archive mappings
         run: |
@@ -270,7 +427,7 @@ jobs:
 
   publish-development:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build-appimage, build-android]
+    needs: [build-appimage, build-android, build-windows]
     runs-on: ubuntu-latest
     steps:
       - name: Download development artifacts

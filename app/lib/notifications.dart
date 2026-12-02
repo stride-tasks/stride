@@ -2,6 +2,12 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:uuid/uuid.dart';
+
+const _applicationId = String.fromEnvironment(
+  'STRIDE_APPLICATION_ID',
+  defaultValue: 'org.stridetasks.stride',
+);
 
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _plugin =
@@ -26,11 +32,18 @@ class NotificationService {
       defaultActionName: 'Stride',
     );
 
-    const settings = InitializationSettings(
+    final windowsSettings = WindowsInitializationSettings(
+      appName: 'Stride',
+      guid: const Uuid().v4(),
+      appUserModelId: _applicationId,
+    );
+
+    final settings = InitializationSettings(
       android: androidSettings,
       iOS: iosSettings,
       macOS: macosSettings,
       linux: linuxSettings,
+      windows: windowsSettings,
     );
 
     await _plugin.initialize(settings: settings);
@@ -59,6 +72,7 @@ class NotificationService {
       iOS: const DarwinNotificationDetails(),
       macOS: const DarwinNotificationDetails(),
       linux: const LinuxNotificationDetails(),
+      windows: const WindowsNotificationDetails(),
     );
 
     final uniqueId =
