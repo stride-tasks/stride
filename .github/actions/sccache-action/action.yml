@@ -29,6 +29,7 @@ runs:
     - name: Configure sccache
       shell: bash
       run: |
+        passthrough="${STRIDE_FLUTTER_PASSTHROUGH:+$STRIDE_FLUTTER_PASSTHROUGH:}"
         {
           echo "CARGO_INCREMENTAL=0"
           echo "RUSTC_WRAPPER=${{ steps.install.outputs.path }}"
@@ -37,6 +38,7 @@ runs:
           echo "SCCACHE_LOG=info"
           echo "SCCACHE_CACHE_SIZE=3G"
           echo "SCCACHE_IDLE_TIMEOUT=0"
+          echo "STRIDE_FLUTTER_PASSTHROUGH=${passthrough}RUSTC_WRAPPER:SCCACHE_DIR:SCCACHE_ERROR_LOG:SCCACHE_LOG:SCCACHE_CACHE_SIZE:SCCACHE_IDLE_TIMEOUT"
         } >> "$GITHUB_ENV"
 
     - name: Start sccache server

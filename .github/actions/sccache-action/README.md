@@ -10,6 +10,11 @@ This action has no inputs. The supported sccache version and platform hashes
 are pinned in the `install-sccache` action. The local cache is stored at
 `$RUNNER_TEMP/sccache`.
 
+The action sets `STRIDE_FLUTTER_PASSTHROUGH` to a colon-separated list of
+sccache environment variable names. The Flutter native-asset build hook copies
+those variables into Cargo's environment. Add variable names to this list when
+hooked Cargo commands need additional environment settings.
+
 Update the pinned release and all configured platform hashes with:
 
 ```bash
