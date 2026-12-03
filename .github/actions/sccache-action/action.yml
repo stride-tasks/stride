@@ -1,0 +1,18 @@
+name: Set up sccache
+description: Download, verify, restore, and run sccache
+inputs:
+  key:
+    description: Additional cache key segment
+    required: false
+outputs:
+  version:
+    description: Installed sccache version
+  path:
+    description: Path to the installed sccache executable
+  cache-hit:
+    description: Whether the primary local cache was restored
+runs:
+  using: node24
+  main: runner.js
+  post: runner.js
+  post-if: always()

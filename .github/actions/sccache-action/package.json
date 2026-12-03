@@ -1,0 +1,9 @@
+{
+  "name": "stride-sccache-action",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@actions/cache": "^4.1.0",
+    "@actions/core": "^1.11.1"
+  }
+}
