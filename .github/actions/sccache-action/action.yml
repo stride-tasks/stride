@@ -47,18 +47,16 @@ runs:
         sccache="${{ steps.install.outputs.path }}"
         "$sccache" --start-server || { echo "::error::Failed to start sccache server" >&2; exit 1; }
 
-    - name: Upload logs
-      if: always()
-      uses: actions/upload-artifact@v7
-      with:
-        name: sccache-logs-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
-        path: ${{ runner.temp }}/sccache/sccache.log
-        if-no-files-found: ignore
-
     - name: Set up post step
       uses: ./.github/actions/setup-post-step
       with:
         shell: bash
         run: |
+          log="$RUNNER_TEMP/sccache/sccache.log"
           sccache="${{ steps.install.outputs.path }}"
           "$sccache" --stop-server
+          if [[ -f "$log" ]]; then
+            echo "::group::sccache logs"
+            cat "$log"
+            echo "::endgroup::"
+          fi
