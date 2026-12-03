@@ -240,6 +240,77 @@ jobs:
           file: ${{ steps.appimage.outputs.artifact }}
           tag: ${{ github.ref }}
 
+  build-cli:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            extension: .exe
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            extension: .exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo target
+        uses: actions/cache@v6
+        with:
+          path: target
+          key: ${{ runner.os }}-${{ matrix.target }}-cli-cargo-target-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.target }}-cli-cargo-target-
+
+      - name: Build stride-cli
+        id: cli
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          EXTENSION: ${{ matrix.extension || '' }}
+          ARTIFACT_PREFIX: ${{ github.event_name == 'release' && 'stride' || 'stride-dev' }}
+        run: |
+          cargo build --locked --release --package stride_cli --bin stride --target "$TARGET"
+          version="$(cargo pkgid --package stride_cli | sed -E 's/^.*@//')"
+          artifact="cli-artifacts/${ARTIFACT_PREFIX}-cli-${version}-${TARGET}${EXTENSION}"
+          mkdir -p cli-artifacts
+          cp "target/${TARGET}/release/stride${EXTENSION}" "$artifact"
+          echo "path=$artifact" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$artifact")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload stride-cli artifact
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.cli.outputs.name }}
+          path: ${{ steps.cli.outputs.path }}
+          if-no-files-found: error
+
+      - name: Upload stride-cli to release
+        if: github.event_name == 'release'
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: ${{ steps.cli.outputs.path }}
+          asset_name: ${{ steps.cli.outputs.name }}
+          tag: ${{ github.ref }}
+
   build-android:
     runs-on: ubuntu-latest
     strategy:
@@ -427,7 +498,7 @@ jobs:
 
   publish-development:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build-appimage, build-android, build-windows]
+    needs: [build-appimage, build-android, build-cli, build-windows]
     runs-on: ubuntu-latest
     steps:
       - name: Download development artifacts
