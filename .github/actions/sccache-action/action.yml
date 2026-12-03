@@ -1,0 +1,62 @@
+name: Set up sccache
+description: Download and verify the latest pinned sccache release
+outputs:
+  version:
+    description: Installed sccache version
+    value: ${{ steps.install.outputs.version }}
+  path:
+    description: Path to the installed sccache executable
+    value: ${{ steps.install.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - name: Install sccache
+      id: install
+      uses: ./.github/actions/install-sccache
+
+    - name: Create sccache directory
+      shell: bash
+      run: mkdir -p "$RUNNER_TEMP/sccache"
+
+    - name: Restore sccache
+      uses: actions/cache@v6
+      with:
+        path: ${{ runner.temp }}/sccache
+        key: sccache-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          sccache-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ hashFiles('Cargo.lock') }}-
+
+    - name: Configure sccache
+      shell: bash
+      run: |
+        {
+          echo "CARGO_INCREMENTAL=0"
+          echo "RUSTC_WRAPPER=${{ steps.install.outputs.path }}"
+          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache"
+          echo "SCCACHE_ERROR_LOG=${{ runner.temp }}/sccache/sccache.log"
+          echo "SCCACHE_LOG=info"
+          echo "SCCACHE_CACHE_SIZE=3G"
+          echo "SCCACHE_IDLE_TIMEOUT=0"
+        } >> "$GITHUB_ENV"
+
+    - name: Start sccache server
+      shell: bash
+      run: |
+        sccache="${{ steps.install.outputs.path }}"
+        "$sccache" --start-server || { echo "::error::Failed to start sccache server" >&2; exit 1; }
+
+    - name: Upload logs
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: sccache-logs-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+        path: ${{ runner.temp }}/sccache/sccache.log
+        if-no-files-found: ignore
+
+    - name: Set up post step
+      uses: ./.github/actions/setup-post-step
+      with:
+        shell: bash
+        run: |
+          sccache="${{ steps.install.outputs.path }}"
+          "$sccache" --stop-server
