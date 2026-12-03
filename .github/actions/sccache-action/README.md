@@ -10,6 +10,14 @@ This action has no inputs. The supported sccache version and platform hashes
 are pinned in the `install-sccache` action. The local cache is stored at
 `$RUNNER_TEMP/sccache`.
 
+Update the pinned release and all configured platform hashes with:
+
+```bash
+python3 .github/actions/install-sccache/update.py
+```
+
+This uses `curl`. Pass a release tag to pin a specific version.
+
 ## Outputs
 
 | Output | Description |
