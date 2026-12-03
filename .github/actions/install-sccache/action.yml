@@ -1,0 +1,16 @@
+name: Install sccache
+description: Download and verify the pinned sccache executable
+outputs:
+  version:
+    description: Installed sccache version
+    value: ${{ steps.install.outputs.version }}
+  path:
+    description: Path to the installed sccache executable
+    value: ${{ steps.install.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - name: Install sccache
+      id: install
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/install.sh"

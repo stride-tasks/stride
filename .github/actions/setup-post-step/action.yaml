@@ -1,0 +1,14 @@
+name: Set up post step
+description: Register a job post step
+inputs:
+  run:
+    description: Script to run after the job
+    required: true
+  shell:
+    description: Shell executable used to run the command
+    required: false
+    default: bash
+runs:
+  using: 'node24'
+  main: 'run.js'
+  post: 'post.js'
