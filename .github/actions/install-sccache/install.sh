@@ -50,7 +50,7 @@ rm -rf "$extract_directory" "$binary_directory"
 mkdir -p "$extract_directory" "$binary_directory"
 curl --fail --location --show-error --output "$archive" "$url"
 
-actual_hash="$(sha256sum "$archive" | awk '{ print $1 }')"
+actual_hash="$(sha256sum < "$archive" | awk '{ print $1 }')"
 if [[ "$actual_hash" != "$expected_hash" ]]; then
   echo "Checksum mismatch for $asset: expected $expected_hash, got $actual_hash" >&2
   exit 1
