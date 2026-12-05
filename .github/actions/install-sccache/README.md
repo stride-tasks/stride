@@ -1,6 +1,6 @@
 # install-sccache
 
-Installs the pinned sccache release for Linux, macOS, or Windows on x64 or ARM64. It verifies the release checksum and adds the executable to `PATH`.
+Installs the pinned sccache release for Linux, macOS, or Windows on x64 or ARM64. It verifies the release checksum, installs it at `$GITHUB_WORKSPACE/.sccache/bin`, and adds the executable to `PATH`.
 
 ## inputs
 

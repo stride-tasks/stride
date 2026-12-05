@@ -43,7 +43,7 @@ esac
 
 archive="$RUNNER_TEMP/$asset"
 extract_directory="$RUNNER_TEMP/sccache-$version"
-binary_directory="$RUNNER_TEMP/sccache-bin"
+binary_directory="$GITHUB_WORKSPACE/.sccache/bin"
 url="https://github.com/mozilla/sccache/releases/download/$version/$asset"
 
 rm -rf "$extract_directory" "$binary_directory"

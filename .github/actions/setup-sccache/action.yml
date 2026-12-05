@@ -16,12 +16,12 @@ runs:
 
     - name: Create sccache directory
       shell: bash
-      run: mkdir -p "$RUNNER_TEMP/sccache"
+      run: mkdir -p "$GITHUB_WORKSPACE/.sccache/cache"
 
     - name: Restore sccache
       uses: actions/cache@v6
       with:
-        path: ${{ runner.temp }}/sccache
+        path: ${{ github.workspace }}/.sccache/cache
         key: sccache-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
           sccache-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ hashFiles('Cargo.lock') }}-
@@ -36,8 +36,8 @@ runs:
         {
           echo "CARGO_INCREMENTAL=0"
           echo "RUSTC_WRAPPER=${{ steps.install.outputs.path }}"
-          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache"
-          echo "SCCACHE_ERROR_LOG=${{ runner.temp }}/sccache/sccache.log"
+          echo "SCCACHE_DIR=$GITHUB_WORKSPACE/.sccache/cache"
+          echo "SCCACHE_ERROR_LOG=$GITHUB_WORKSPACE/.sccache/sccache.log"
           echo "SCCACHE_LOG=info"
           echo "SCCACHE_CACHE_SIZE=3G"
           echo "SCCACHE_IDLE_TIMEOUT=0"
@@ -55,7 +55,7 @@ runs:
       with:
         shell: bash
         run: |
-          log="$RUNNER_TEMP/sccache/sccache.log"
+          log="$GITHUB_WORKSPACE/.sccache/sccache.log"
           sccache="${{ steps.install.outputs.path }}"
           "$sccache" --stop-server
           if [[ -f "$log" ]]; then
