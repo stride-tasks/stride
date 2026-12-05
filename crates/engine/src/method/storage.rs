@@ -117,7 +117,9 @@ impl TypedCommandHandler for StorageRemoveHandler {
         method: Self::Method,
     ) -> Result<crate::api::StorageRemoveMethodResult> {
         let removed = with_storage(&engine, method.repository_id, |storage| {
-            storage.remove(&method.items)
+            let removed = storage.remove(&method.items)?;
+            storage.commit()?;
+            Ok(removed)
         })
         .await?;
 
