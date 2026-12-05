@@ -1,4 +1,4 @@
-name: Set up sccache
+name: Setup sccache
 description: Download and verify the latest pinned sccache release
 outputs:
   version:

@@ -35,7 +35,7 @@ This uses `curl`. Pass a release tag to pin a specific version.
 ```yaml
 steps:
   - uses: actions/checkout@v6
-  - name: Set up sccache
+  - name: Setup sccache
     id: sccache
     uses: ./.github/actions/sccache-action
   - run: cargo build
