@@ -25,6 +25,9 @@ runs:
         key: sccache-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
           sccache-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-${{ hashFiles('Cargo.lock') }}-
+          sccache-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-${{ github.job }}-
+          sccache-${{ runner.os }}-${{ runner.arch }}-${{ github.workflow }}-
+          sccache-${{ runner.os }}-${{ runner.arch }}-
 
     - name: Configure sccache
       shell: bash
