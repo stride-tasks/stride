@@ -33,7 +33,9 @@ use crate::{
 
 pub mod backend;
 pub mod cli;
+pub mod context;
 pub mod display;
+pub mod filter;
 
 const APPLICATION_ID: &str = "org.stridetasks.stride";
 const APPLICATION_NAME: &str = "stride";
@@ -338,6 +340,7 @@ async fn async_main() -> anyhow::Result<ExitCode> {
         Mode::Search { filter } => {
             let search = filter.join(" ").to_lowercase();
             let status = [TaskStatus::Pending].into();
+            let active_context = context::active(&engine).await?;
 
             let mut tasks = database
                 .tasks_by_status(&status)?
@@ -353,10 +356,14 @@ async fn async_main() -> anyhow::Result<ExitCode> {
             tasks.sort_by_cached_key(|item| -(item.task.urgency() * 100.0) as i64);
 
             tasks.retain(|item| {
-                item.task
-                    .title
+                active_context
                     .as_ref()
-                    .is_some_and(|title| title.to_lowercase().contains(&search))
+                    .is_none_or(|context| context.matches(&item.task))
+                    && item
+                        .task
+                        .title
+                        .as_ref()
+                        .is_some_and(|title| title.to_lowercase().contains(&search))
             });
 
             let table = TaskTable::new()
@@ -371,6 +378,9 @@ async fn async_main() -> anyhow::Result<ExitCode> {
                 .build(&tasks);
 
             println!("{table}");
+            if let Some(context) = active_context {
+                println!("Context: {}", context.name);
+            }
         }
         Mode::Add { modifiers } => {
             if modifiers.is_empty() {
@@ -423,6 +433,9 @@ async fn async_main() -> anyhow::Result<ExitCode> {
                 Ok(task)
             })?;
             transaction.commit()?;
+        }
+        Mode::Context { command, arguments } => {
+            context::handle(&engine, command, arguments).await?;
         }
         Mode::Modify { modifiers } => {
             let id = args
