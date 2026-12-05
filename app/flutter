@@ -8,7 +8,8 @@ FLUTTER_DIR="$APP_DIR/.flutter"
 
 cd "$APP_DIR"
 
-if [ ! -e "$FLUTTER_DIR" ]; then
+if [ ! -x "$FLUTTER_DIR/bin/flutter" ]; then
+    rm -rf "$FLUTTER_DIR"
     git clone "--filter=tree:0" https://github.com/flutter/flutter "$FLUTTER_DIR" --branch "$VERSION"
 
     "$FLUTTER_DIR"/bin/flutter config --no-analytics
