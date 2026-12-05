@@ -32,6 +32,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Setup sccache
+        uses: ./.github/actions/setup-sccache
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
@@ -58,6 +61,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Setup sccache
+        uses: ./.github/actions/setup-sccache
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
@@ -84,6 +89,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Setup sccache
+        uses: ./.github/actions/setup-sccache
+
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ matrix.rust.version }}
@@ -108,6 +116,8 @@ jobs:
       RUSTDOCFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v6
+      - name: Setup sccache
+        uses: ./.github/actions/setup-sccache
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -120,4 +130,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Setup sccache
+        uses: ./.github/actions/setup-sccache
       - run: ./app/flutter test

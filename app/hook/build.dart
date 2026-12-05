@@ -36,7 +36,18 @@ void main(List<String> args) async {
       final cargoEnvironment = <String, String>{
         'CARGO_TARGET_DIR': cargoTarget,
       };
-      for (final variable in ['OPENSSL_SRC_PERL', 'PERL']) {
+      final passthroughVariables =
+          Platform.environment['STRIDE_FLUTTER_PASSTHROUGH']
+              ?.split(':')
+              .map((variable) => variable.trim())
+              .where((variable) => variable.isNotEmpty)
+              .toList() ??
+          const <String>[];
+      for (final variable in [
+        'OPENSSL_SRC_PERL',
+        'PERL',
+        ...passthroughVariables,
+      ]) {
         final value = Platform.environment[variable];
         if (value != null && value.isNotEmpty) {
           cargoEnvironment[variable] = value;

@@ -26,6 +26,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Setup sccache
+        uses: ./.github/actions/setup-sccache
+
       - name: Enable Git long paths
         shell: bash
         run: git config --global core.longpaths true
@@ -177,6 +180,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Setup sccache
+        uses: ./.github/actions/setup-sccache
+
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
@@ -264,6 +270,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Setup sccache
+        uses: ./.github/actions/setup-sccache
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
         with:
@@ -340,6 +349,9 @@ jobs:
     steps:
       - name: Checkout 🛎️
         uses: actions/checkout@v6
+
+      - name: Setup sccache
+        uses: ./.github/actions/setup-sccache
 
       - name: Disable rustup auto-self-update
         run: rustup set auto-self-update disable

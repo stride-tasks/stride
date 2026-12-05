@@ -49,6 +49,7 @@ app.*.map.json
 
 # Rust
 /target
+/.sccache/
 
 # (my) Notes
 notes.md
