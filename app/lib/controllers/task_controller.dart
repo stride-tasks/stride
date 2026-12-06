@@ -95,7 +95,10 @@ class TaskController {
     final result = await RepositoryTaskQueryMethod(
       repositoryId: id,
       query:
-          activeQuery ?? TaskQuery.filter(statuses: [TaskStatus.pending]),
+          activeQuery ??
+          TaskQuery.filter(
+            terms: [TaskQueryTerm.status(status: TaskStatus.pending)],
+          ),
     ).execute();
     return result.tasks;
   }

@@ -5,7 +5,7 @@ use std::str::FromStr;
 use chrono::Utc;
 use uuid::Uuid;
 
-use crate::{Task, TaskPriority, TaskQueryTerm, TaskStatus};
+use crate::{Task, TaskPriority, TaskQuery, TaskStatus};
 
 #[cfg(test)]
 mod tests;
@@ -100,10 +100,11 @@ impl Task {
     }
 }
 
-impl TaskQueryTerm {
+impl TaskQuery {
     #[must_use]
     pub fn matches(&self, task: &Task) -> bool {
         match self {
+            Self::Id { id } => task.id == *id,
             Self::Tag { tag } => task.tags.iter().any(|value| value == tag),
             Self::Project { project } => task.project.as_deref().is_some_and(|value| {
                 let value = value.to_ascii_lowercase();
@@ -125,7 +126,7 @@ impl TaskQueryTerm {
     }
 }
 
-impl FromStr for TaskQueryTerm {
+impl FromStr for TaskQuery {
     type Err = Box<str>;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
@@ -200,7 +201,7 @@ impl QueryTermParser {
         })
     }
 
-    fn parse(mut self) -> Result<TaskQueryTerm, Box<str>> {
+    fn parse(mut self) -> Result<TaskQuery, Box<str>> {
         let term = self.parse_or()?;
         if let Some(token) = self.peek() {
             return Err(format!("unexpected filter token {token:?}").into());
@@ -208,17 +209,17 @@ impl QueryTermParser {
         Ok(term)
     }
 
-    fn parse_or(&mut self) -> Result<TaskQueryTerm, Box<str>> {
+    fn parse_or(&mut self) -> Result<TaskQuery, Box<str>> {
         let mut term = self.parse_and()?;
         while self.consume(&QueryTermToken::Or) {
-            term = TaskQueryTerm::Or {
+            term = TaskQuery::Or {
                 terms: vec![term, self.parse_and()?],
             };
         }
         Ok(term)
     }
 
-    fn parse_and(&mut self) -> Result<TaskQueryTerm, Box<str>> {
+    fn parse_and(&mut self) -> Result<TaskQuery, Box<str>> {
         let mut term = self.parse_unary()?;
         loop {
             if self.consume(&QueryTermToken::And)
@@ -227,7 +228,7 @@ impl QueryTermParser {
                     Some(QueryTermToken::LeftParen | QueryTermToken::Not | QueryTermToken::Word(_))
                 )
             {
-                term = TaskQueryTerm::And {
+                term = TaskQuery::And {
                     terms: vec![term, self.parse_unary()?],
                 };
             } else {
@@ -237,9 +238,9 @@ impl QueryTermParser {
         Ok(term)
     }
 
-    fn parse_unary(&mut self) -> Result<TaskQueryTerm, Box<str>> {
+    fn parse_unary(&mut self) -> Result<TaskQuery, Box<str>> {
         if self.consume(&QueryTermToken::Not) {
-            return Ok(TaskQueryTerm::Not {
+            return Ok(TaskQuery::Not {
                 terms: vec![self.parse_unary()?],
             });
         }
@@ -255,7 +256,7 @@ impl QueryTermParser {
         };
         let term = parse_query_term(&word)?;
         if word.starts_with('-') {
-            Ok(TaskQueryTerm::Not { terms: vec![term] })
+            Ok(TaskQuery::Not { terms: vec![term] })
         } else {
             Ok(term)
         }
@@ -281,33 +282,33 @@ impl QueryTermParser {
     }
 }
 
-fn parse_query_term(input: &str) -> Result<TaskQueryTerm, Box<str>> {
+fn parse_query_term(input: &str) -> Result<TaskQuery, Box<str>> {
     if let Some(tag) = input.strip_prefix(['+', '-']) {
         if tag.is_empty() {
             return Err("empty tag filter".into());
         }
-        return Ok(TaskQueryTerm::Tag { tag: tag.into() });
+        return Ok(TaskQuery::Tag { tag: tag.into() });
     }
     if let Some((field, value)) = input.split_once(':') {
         if value.is_empty() {
             return Err(format!("empty value for filter field '{field}'").into());
         }
         return match field.to_ascii_lowercase().as_str() {
-            "project" | "proj" => Ok(TaskQueryTerm::Project {
+            "project" | "proj" => Ok(TaskQuery::Project {
                 project: value.into(),
             }),
-            "priority" | "pri" => Ok(TaskQueryTerm::Priority {
+            "priority" | "pri" => Ok(TaskQuery::Priority {
                 priority: parse_query_priority(value)?,
             }),
-            "status" => Ok(TaskQueryTerm::Status {
+            "status" => Ok(TaskQuery::Status {
                 status: parse_query_status(value)?,
             }),
-            "due" if value.eq_ignore_ascii_case("any") => Ok(TaskQueryTerm::Due { due: true }),
-            "due" if value.eq_ignore_ascii_case("none") => Ok(TaskQueryTerm::Due { due: false }),
+            "due" if value.eq_ignore_ascii_case("any") => Ok(TaskQuery::Due { due: true }),
+            "due" if value.eq_ignore_ascii_case("none") => Ok(TaskQuery::Due { due: false }),
             _ => Err(format!("unsupported filter field '{field}'").into()),
         };
     }
-    Ok(TaskQueryTerm::Text { text: input.into() })
+    Ok(TaskQuery::Text { text: input.into() })
 }
 
 fn parse_query_priority(value: &str) -> Result<TaskPriority, Box<str>> {

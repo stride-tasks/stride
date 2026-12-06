@@ -29,52 +29,127 @@
         {
             "properties": {
                 "type": {
-                    "const": "title"
+                    "const": "tag"
                 },
-                "title": {
+                "tag": {
                     "type": "string"
-                },
-                "statuses": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "https://stride-tasks.github.io/stride/api/type/task.status.schema.json"
-                    }
-                },
-                "limit": {
-                    "type": "integer",
-                    "format": "uint"
                 }
             },
             "required": [
-                "title",
-                "statuses"
+                "tag"
             ]
         },
         {
             "properties": {
                 "type": {
-                    "const": "filter"
+                    "const": "project"
+                },
+                "project": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "project"
+            ]
+        },
+        {
+            "properties": {
+                "type": {
+                    "const": "priority"
+                },
+                "priority": {
+                    "$ref": "https://stride-tasks.github.io/stride/api/type/task.priority.schema.json"
+                }
+            },
+            "required": [
+                "priority"
+            ]
+        },
+        {
+            "properties": {
+                "type": {
+                    "const": "status"
+                },
+                "status": {
+                    "$ref": "https://stride-tasks.github.io/stride/api/type/task.status.schema.json"
+                }
+            },
+            "required": [
+                "status"
+            ]
+        },
+        {
+            "properties": {
+                "type": {
+                    "const": "due"
+                },
+                "due": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "due"
+            ]
+        },
+        {
+            "properties": {
+                "type": {
+                    "const": "text"
+                },
+                "text": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "text"
+            ]
+        },
+        {
+            "properties": {
+                "type": {
+                    "const": "and"
                 },
                 "terms": {
                     "type": "array",
                     "items": {
-                        "$ref": "https://stride-tasks.github.io/stride/api/type/task.query.term.schema.json"
+                        "$ref": "https://stride-tasks.github.io/stride/api/type/task.query.schema.json"
                     }
-                },
-                "statuses": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "https://stride-tasks.github.io/stride/api/type/task.status.schema.json"
-                    }
-                },
-                "limit": {
-                    "type": "integer",
-                    "format": "uint"
                 }
             },
             "required": [
-                "terms",
-                "statuses"
+                "terms"
+            ]
+        },
+        {
+            "properties": {
+                "type": {
+                    "const": "or"
+                },
+                "terms": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "https://stride-tasks.github.io/stride/api/type/task.query.schema.json"
+                    }
+                }
+            },
+            "required": [
+                "terms"
+            ]
+        },
+        {
+            "properties": {
+                "type": {
+                    "const": "not"
+                },
+                "terms": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "https://stride-tasks.github.io/stride/api/type/task.query.schema.json"
+                    }
+                }
+            },
+            "required": [
+                "terms"
             ]
         }
     ]

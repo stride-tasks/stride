@@ -23,16 +23,33 @@ class _TaskFilterRouteState extends State<TaskFilterRoute> {
     super.initState();
 
     final query = context.taskController.activeQuery;
-    if (query case TaskQuery_Filter(:final terms, :final statuses)) {
+    if (query case TaskQuery_Filter(:final terms)) {
       for (final term in terms) {
         if (term case TaskQueryTerm_Text(:final text)) {
           searchController.text = text;
           break;
         }
       }
-      status = statuses.toSet();
+      status = _statusesFromTerms(terms) ?? TaskStatus.values.toSet();
     }
     separateTasksBy = RustContext.setting.value.separateTasksBy;
+  }
+
+  Set<TaskStatus>? _statusesFromTerms(List<TaskQueryTerm> terms) {
+    Set<TaskStatus>? statuses;
+    for (final term in terms) {
+      if (term case TaskQueryTerm_Status(:final status)) {
+        statuses ??= <TaskStatus>{};
+        statuses.add(status);
+      } else if (term case TaskQueryTerm_Or(:final terms)) {
+        final nestedStatuses = _statusesFromTerms(terms);
+        if (terms.isEmpty || nestedStatuses != null) {
+          statuses ??= <TaskStatus>{};
+          statuses.addAll(nestedStatuses ?? const <TaskStatus>{});
+        }
+      }
+    }
+    return statuses;
   }
 
   @override
@@ -158,8 +175,13 @@ class _TaskFilterRouteState extends State<TaskFilterRoute> {
               terms: [
                 if (searchController.text.isNotEmpty)
                   TaskQueryTerm.text(text: searchController.text),
+                if (status.length != TaskStatus.values.length)
+                  TaskQueryTerm.or(
+                    terms: status
+                        .map((value) => TaskQueryTerm.status(status: value))
+                        .toList(),
+                  ),
               ],
-              statuses: status.toList(),
             ),
           );
           if (context.mounted) {

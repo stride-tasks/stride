@@ -3,7 +3,7 @@ use std::sync::Arc;
 use anyhow::{Result, bail};
 use stride_api::{
     ConfigValue, StorageGetMethod, StorageListMethod, StorageRemoveMethod, StorageSetMethod,
-    TaskQueryTerm,
+    TaskQuery,
 };
 use stride_engine::Engine;
 
@@ -16,11 +16,11 @@ const CONTEXT_GROUP: &str = "context";
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ActiveContext {
     pub(crate) name: Box<str>,
-    term: TaskQueryTerm,
+    term: TaskQuery,
 }
 
 impl ActiveContext {
-    pub(crate) fn term(&self) -> &TaskQueryTerm {
+    pub(crate) fn term(&self) -> &TaskQuery {
         &self.term
     }
 }
@@ -68,9 +68,7 @@ async fn define(engine: &Arc<Engine>, arguments: &[String]) -> Result<()> {
     }
     let key = context_key(name)?;
     let filter = filter_parts.join(" ");
-    filter
-        .parse::<TaskQueryTerm>()
-        .map_err(anyhow::Error::msg)?;
+    filter.parse::<TaskQuery>().map_err(anyhow::Error::msg)?;
     set_string(engine, key, filter.into()).await
 }
 

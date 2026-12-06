@@ -9,7 +9,7 @@ fn task(title: &str, project: &str, tags: &[&str]) -> Task {
 
 #[test]
 fn combines_tag_filters_with_precedence() -> Result<(), Box<str>> {
-    let filter = "+work or +freelance -personal".parse::<TaskQueryTerm>()?;
+    let filter = "+work or +freelance -personal".parse::<TaskQuery>()?;
     assert!(filter.matches(&task("job", "paid.work", &["work"])));
     assert!(filter.matches(&task("client", "paid.work", &["freelance"])));
     assert!(filter.matches(&task("home", "paid.work", &["work", "personal"])));
@@ -23,7 +23,7 @@ fn combines_tag_filters_with_precedence() -> Result<(), Box<str>> {
 
 #[test]
 fn parentheses_change_precedence() -> Result<(), Box<str>> {
-    let filter = "(+work or +freelance) -personal".parse::<TaskQueryTerm>()?;
+    let filter = "(+work or +freelance) -personal".parse::<TaskQuery>()?;
     assert!(filter.matches(&task("job", "paid.work", &["work"])));
     assert!(!filter.matches(&task("job", "paid.work", &["work", "personal"])));
     assert!(filter.matches(&task("client", "paid.work", &["freelance"])));
@@ -32,7 +32,7 @@ fn parentheses_change_precedence() -> Result<(), Box<str>> {
 
 #[test]
 fn filters_task_fields() -> Result<(), Box<str>> {
-    let filter = "project:paid priority:high status:pending".parse::<TaskQueryTerm>()?;
+    let filter = "project:paid priority:high status:pending".parse::<TaskQuery>()?;
     let mut task = task("send invoice", "paid.client", &[]);
     task.priority = Some(TaskPriority::High);
     assert!(filter.matches(&task));

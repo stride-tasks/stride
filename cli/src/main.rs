@@ -11,7 +11,7 @@ use std::{
 use stride_api::{
     self as api, ConfigValue, RepositoryAddMethod, RepositoryExportMethod, RepositoryImportMethod,
     RepositoryListMethod, StorageGetMethod, StorageSetMethod, Task, TaskPriority, TaskQuery,
-    TaskQueryTerm, TaskStatus,
+    TaskStatus,
 };
 use stride_backend_git::{
     GitBackend, SshHostListHandler, SshHostRemoveHandler, SshKeyAddHandler, SshKeyGenerateHandler,
@@ -348,17 +348,16 @@ async fn async_main() -> anyhow::Result<ExitCode> {
                 terms.push(
                     filter
                         .join(" ")
-                        .parse::<TaskQueryTerm>()
+                        .parse::<TaskQuery>()
                         .map_err(anyhow::Error::msg)?,
                 );
             }
+            terms.push(TaskQuery::Status {
+                status: TaskStatus::Pending,
+            });
 
             let mut tasks = database
-                .task_query(&TaskQuery::Filter {
-                    terms,
-                    statuses: vec![TaskStatus::Pending],
-                    limit: None,
-                })?
+                .task_query(TaskQuery::And { terms }, None)?
                 .into_iter()
                 .enumerate()
                 .map(|(index, task)| TaskItem {
