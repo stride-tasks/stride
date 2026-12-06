@@ -2,11 +2,10 @@ use std::sync::Arc;
 
 use anyhow::{Result, bail};
 use stride_api::{
-    ConfigValue, StorageGetMethod, StorageListMethod, StorageRemoveMethod, StorageSetMethod, Task,
+    ConfigValue, StorageGetMethod, StorageListMethod, StorageRemoveMethod, StorageSetMethod,
+    TaskQueryTerm,
 };
 use stride_engine::Engine;
-
-use crate::filter::TaskFilter;
 
 #[cfg(test)]
 mod tests;
@@ -14,15 +13,15 @@ mod tests;
 const ACTIVE_CONTEXT_KEY: &str = "core:current-context";
 const CONTEXT_GROUP: &str = "context";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ActiveContext {
     pub(crate) name: Box<str>,
-    filter: TaskFilter,
+    term: TaskQueryTerm,
 }
 
 impl ActiveContext {
-    pub(crate) fn matches(&self, task: &Task) -> bool {
-        self.filter.matches(task)
+    pub(crate) fn term(&self) -> &TaskQueryTerm {
+        &self.term
     }
 }
 
@@ -53,7 +52,7 @@ pub(crate) async fn active(engine: &Arc<Engine>) -> Result<Option<ActiveContext>
     })?;
     Ok(Some(ActiveContext {
         name,
-        filter: TaskFilter::parse(&filter)?,
+        term: filter.parse().map_err(anyhow::Error::msg)?,
     }))
 }
 
@@ -69,7 +68,9 @@ async fn define(engine: &Arc<Engine>, arguments: &[String]) -> Result<()> {
     }
     let key = context_key(name)?;
     let filter = filter_parts.join(" ");
-    TaskFilter::parse(&filter)?;
+    filter
+        .parse::<TaskQueryTerm>()
+        .map_err(anyhow::Error::msg)?;
     set_string(engine, key, filter.into()).await
 }
 

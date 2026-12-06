@@ -357,18 +357,13 @@ impl Database {
                 Ok(tasks)
             }
             TaskQuery::Filter {
-                search,
+                terms,
                 statuses,
                 limit,
             } => {
                 let statuses: HashSet<TaskStatus> = statuses.iter().copied().collect();
-                let search = search.to_lowercase();
                 let mut tasks = self.tasks_by_status(&statuses)?;
-                tasks.retain(|task| {
-                    task.title
-                        .as_deref()
-                        .is_some_and(|title| title.to_lowercase().contains(&search))
-                });
+                tasks.retain(|task| terms.iter().all(|term| term.matches(task)));
                 tasks.sort_unstable_by(|a, b| b.urgency().total_cmp(&a.urgency()));
                 tasks.truncate(limit.unwrap_or(usize::MAX));
                 Ok(tasks)

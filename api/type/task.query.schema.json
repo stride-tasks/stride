@@ -55,8 +55,11 @@
                 "type": {
                     "const": "filter"
                 },
-                "search": {
-                    "type": "string"
+                "terms": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "https://stride-tasks.github.io/stride/api/type/task.query.term.schema.json"
+                    }
                 },
                 "statuses": {
                     "type": "array",
@@ -70,7 +73,7 @@
                 }
             },
             "required": [
-                "search",
+                "terms",
                 "statuses"
             ]
         }

@@ -10,7 +10,8 @@ use std::{
 };
 use stride_api::{
     self as api, ConfigValue, RepositoryAddMethod, RepositoryExportMethod, RepositoryImportMethod,
-    RepositoryListMethod, StorageGetMethod, StorageSetMethod, Task, TaskPriority, TaskStatus,
+    RepositoryListMethod, StorageGetMethod, StorageSetMethod, Task, TaskPriority, TaskQuery,
+    TaskQueryTerm, TaskStatus,
 };
 use stride_backend_git::{
     GitBackend, SshHostListHandler, SshHostRemoveHandler, SshKeyAddHandler, SshKeyGenerateHandler,
@@ -35,7 +36,6 @@ pub mod backend;
 pub mod cli;
 pub mod context;
 pub mod display;
-pub mod filter;
 
 const APPLICATION_ID: &str = "org.stridetasks.stride";
 const APPLICATION_NAME: &str = "stride";
@@ -338,12 +338,27 @@ async fn async_main() -> anyhow::Result<ExitCode> {
 
     match mode {
         Mode::Search { filter } => {
-            let search = filter.join(" ").to_lowercase();
-            let status = [TaskStatus::Pending].into();
             let active_context = context::active(&engine).await?;
+            let mut terms = active_context
+                .as_ref()
+                .map(|context| context.term().clone())
+                .into_iter()
+                .collect::<Vec<_>>();
+            if !filter.is_empty() {
+                terms.push(
+                    filter
+                        .join(" ")
+                        .parse::<TaskQueryTerm>()
+                        .map_err(anyhow::Error::msg)?,
+                );
+            }
 
             let mut tasks = database
-                .tasks_by_status(&status)?
+                .task_query(&TaskQuery::Filter {
+                    terms,
+                    statuses: vec![TaskStatus::Pending],
+                    limit: None,
+                })?
                 .into_iter()
                 .enumerate()
                 .map(|(index, task)| TaskItem {
@@ -354,17 +369,6 @@ async fn async_main() -> anyhow::Result<ExitCode> {
 
             #[allow(clippy::cast_possible_truncation)]
             tasks.sort_by_cached_key(|item| -(item.task.urgency() * 100.0) as i64);
-
-            tasks.retain(|item| {
-                active_context
-                    .as_ref()
-                    .is_none_or(|context| context.matches(&item.task))
-                    && item
-                        .task
-                        .title
-                        .as_ref()
-                        .is_some_and(|title| title.to_lowercase().contains(&search))
-            });
 
             let table = TaskTable::new()
                 .include("ID", TaskField::Index)

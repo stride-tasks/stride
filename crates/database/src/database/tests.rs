@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use chrono::DateTime;
-use stride_api::{Task, TaskStatus};
+use stride_api::{Task, TaskQuery, TaskQueryTerm, TaskStatus};
 use stride_crdt::{
     actor::ActorId,
     change::{Change, Operation, Sequence, TaskOperation},
@@ -125,5 +125,37 @@ fn storage_is_available_after_migrations() -> Result<(), Box<dyn std::error::Err
         &stride_api::ConfigValue::Boolean { value: true },
     )?;
     assert_eq!(storage.list()?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn task_query_composes_filter_terms() -> Result<(), Box<dyn std::error::Error>> {
+    let mut db = init()?;
+    let mut work = Task::new("work".into());
+    work.tags.push("work".into());
+    let mut personal = Task::new("personal".into());
+    personal.tags.extend(["work".into(), "personal".into()]);
+    let mut freelance = Task::new("freelance".into());
+    freelance.tags.push("freelance".into());
+
+    let mut transaction = db.task_transaction()?;
+    transaction.insert_task(&work)?;
+    transaction.insert_task(&personal)?;
+    transaction.insert_task(&freelance)?;
+    transaction.commit()?;
+
+    let term = "(+work or +freelance) -personal"
+        .parse::<TaskQueryTerm>()
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let tasks = db.task_query(&TaskQuery::Filter {
+        terms: vec![term],
+        statuses: vec![TaskStatus::Pending],
+        limit: None,
+    })?;
+
+    let ids = tasks.iter().map(|task| task.id).collect::<Vec<_>>();
+    assert!(ids.contains(&work.id));
+    assert!(ids.contains(&freelance.id));
+    assert!(!ids.contains(&personal.id));
     Ok(())
 }

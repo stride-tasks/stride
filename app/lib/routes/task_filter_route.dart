@@ -23,8 +23,13 @@ class _TaskFilterRouteState extends State<TaskFilterRoute> {
     super.initState();
 
     final query = context.taskController.activeQuery;
-    if (query case TaskQuery_Filter(:final search, :final statuses)) {
-      searchController.text = search;
+    if (query case TaskQuery_Filter(:final terms, :final statuses)) {
+      for (final term in terms) {
+        if (term case TaskQueryTerm_Text(:final text)) {
+          searchController.text = text;
+          break;
+        }
+      }
       status = statuses.toSet();
     }
     separateTasksBy = RustContext.setting.value.separateTasksBy;
@@ -150,7 +155,10 @@ class _TaskFilterRouteState extends State<TaskFilterRoute> {
           );
           await context.taskController.filter(
             TaskQuery.filter(
-              search: searchController.text,
+              terms: [
+                if (searchController.text.isNotEmpty)
+                  TaskQueryTerm.text(text: searchController.text),
+              ],
               statuses: status.toList(),
             ),
           );
