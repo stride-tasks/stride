@@ -3,10 +3,10 @@ mod tests;
 
 use chrono::{DateTime, Utc};
 use indoc::indoc;
-use rusqlite::{Connection, OptionalExtension, Row, functions::FunctionFlags};
+use rusqlite::{Connection, OptionalExtension, Row, functions::FunctionFlags, types::Value};
 use stride_api::{
     BackendInstance, BackendInstanceState, Config, ConfigField, ConfigValue, Task, TaskAnnotation,
-    TaskPriority, TaskQuery, TaskStatus, TaskUda,
+    TaskPriority, TaskQuery, TaskQueryTerm, TaskStatus, TaskUda,
 };
 use stride_crdt::{actor::ActorId, hlc::Clock};
 use uuid::Uuid;
@@ -14,7 +14,8 @@ use uuid::Uuid;
 use std::{collections::HashSet, path::Path, rc::Rc};
 
 use crate::{
-    Result, Sql, apply_migrations, database::transaction::TaskTransaction, task_status_to_sql,
+    Result, Sql, apply_migrations, conversion::task_priority_to_sql,
+    database::transaction::TaskTransaction, task_status_to_sql,
 };
 
 pub(crate) mod transaction;
@@ -93,6 +94,69 @@ WHERE
     task.tombstone = 0
     AND task.status IN rarray(?1)
 ";
+
+fn task_query_term_to_sql(term: &TaskQueryTerm, parameters: &mut Vec<Value>) -> String {
+    let bind = |parameters: &mut Vec<Value>, value: Value| {
+        parameters.push(value);
+        format!("?{}", parameters.len() + 1)
+    };
+
+    match term {
+        TaskQueryTerm::Tag { tag } => {
+            let tag = bind(parameters, Value::Text(tag.to_string()));
+            format!(
+                "EXISTS (SELECT 1 FROM task_tag_table task_tag WHERE task_tag.task_id = task.id AND task_tag.tag_id = {tag})"
+            )
+        }
+        TaskQueryTerm::Project { project } => {
+            let project = bind(parameters, Value::Text(project.to_string()));
+            format!(
+                "COALESCE(lower(task.project) = lower({project}) OR substr(lower(task.project), 1, length({project}) + 1) = lower({project}) || '.', 0)"
+            )
+        }
+        TaskQueryTerm::Priority { priority } => {
+            let priority = bind(parameters, Value::Integer(task_priority_to_sql(*priority)));
+            format!("COALESCE(task.priority = {priority}, 0)")
+        }
+        TaskQueryTerm::Status { status } => {
+            let status = bind(parameters, Value::Integer(task_status_to_sql(*status)));
+            format!("COALESCE(task.status = {status}, 0)")
+        }
+        TaskQueryTerm::Due { due } => {
+            if *due {
+                "task.due IS NOT NULL".into()
+            } else {
+                "task.due IS NULL".into()
+            }
+        }
+        TaskQueryTerm::Text { text } => {
+            let text = bind(parameters, Value::Text(text.to_string()));
+            format!("COALESCE(instr(lower(task.title), lower({text})) > 0, 0)")
+        }
+        TaskQueryTerm::And { terms } => combine_task_query_terms(terms, "AND", "1", parameters),
+        TaskQueryTerm::Or { terms } => combine_task_query_terms(terms, "OR", "0", parameters),
+        TaskQueryTerm::Not { terms } => format!(
+            "NOT ({})",
+            combine_task_query_terms(terms, "AND", "1", parameters)
+        ),
+    }
+}
+
+fn combine_task_query_terms(
+    terms: &[TaskQueryTerm],
+    operator: &str,
+    empty: &str,
+    parameters: &mut Vec<Value>,
+) -> String {
+    if terms.is_empty() {
+        return empty.into();
+    }
+    terms
+        .iter()
+        .map(|term| format!("({})", task_query_term_to_sql(term, parameters)))
+        .collect::<Vec<_>>()
+        .join(&format!(" {operator} "))
+}
 
 const SQL_BY_ID: &str = r"
 WITH task_depends_cte AS (
@@ -361,9 +425,28 @@ impl Database {
                 statuses,
                 limit,
             } => {
-                let statuses: HashSet<TaskStatus> = statuses.iter().copied().collect();
-                let mut tasks = self.tasks_by_status(&statuses)?;
-                tasks.retain(|task| terms.iter().all(|term| term.matches(task)));
+                let statuses = Rc::new(
+                    statuses
+                        .iter()
+                        .copied()
+                        .map(task_status_to_sql)
+                        .map(Value::from)
+                        .collect::<Vec<_>>(),
+                );
+                let mut parameters = Vec::new();
+                let predicate = combine_task_query_terms(terms, "AND", "1", &mut parameters);
+                let query = format!("{SQL_ALL} AND {predicate}");
+                let mut statement = self.connection.prepare(&query)?;
+                statement.raw_bind_parameter(1, statuses)?;
+                for (index, parameter) in parameters.iter().enumerate() {
+                    statement.raw_bind_parameter(index + 2, parameter)?;
+                }
+
+                let mut tasks = Vec::new();
+                let mut rows = statement.raw_query();
+                while let Some(row) = rows.next()? {
+                    tasks.push(Self::row_to_task(row)?);
+                }
                 tasks.sort_unstable_by(|a, b| b.urgency().total_cmp(&a.urgency()));
                 tasks.truncate(limit.unwrap_or(usize::MAX));
                 Ok(tasks)
@@ -379,7 +462,7 @@ impl Database {
                 .iter()
                 .copied()
                 .map(task_status_to_sql)
-                .map(rusqlite::types::Value::from)
+                .map(Value::from)
                 .collect::<Vec<_>>(),
         );
         let task_iter = sql.query_map([statys_array], Self::row_to_task)?;

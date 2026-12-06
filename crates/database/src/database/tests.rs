@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use chrono::DateTime;
-use stride_api::{Task, TaskQuery, TaskQueryTerm, TaskStatus};
+use chrono::{DateTime, Utc};
+use stride_api::{Task, TaskPriority, TaskQuery, TaskQueryTerm, TaskStatus};
 use stride_crdt::{
     actor::ActorId,
     change::{Change, Operation, Sequence, TaskOperation},
@@ -157,5 +157,63 @@ fn task_query_composes_filter_terms() -> Result<(), Box<dyn std::error::Error>> 
     assert!(ids.contains(&work.id));
     assert!(ids.contains(&freelance.id));
     assert!(!ids.contains(&personal.id));
+    Ok(())
+}
+
+#[test]
+fn task_query_translates_leaf_terms_to_sql() -> Result<(), Box<dyn std::error::Error>> {
+    let mut db = init()?;
+    let mut matching = Task::new("Send Invoice".into());
+    matching.project = Some("work.client".into());
+    matching.priority = Some(TaskPriority::High);
+    matching.due = Some(Utc::now());
+    matching.tags.push("billing".into());
+    let other = Task::new("Buy groceries".into());
+
+    let mut transaction = db.task_transaction()?;
+    transaction.insert_task(&matching)?;
+    transaction.insert_task(&other)?;
+    transaction.commit()?;
+
+    let term = "project:work priority:high status:pending due:any +billing invoice"
+        .parse::<TaskQueryTerm>()
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let tasks = db.task_query(&TaskQuery::Filter {
+        terms: vec![term],
+        statuses: vec![TaskStatus::Pending],
+        limit: None,
+    })?;
+
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].id, matching.id);
+    Ok(())
+}
+
+#[test]
+fn task_query_not_terms_match_missing_fields() -> Result<(), Box<dyn std::error::Error>> {
+    let mut db = init()?;
+    let missing = Task::new("Missing fields".into());
+    let mut present = Task::new("Present fields".into());
+    present.project = Some("work".into());
+    present.priority = Some(TaskPriority::High);
+    present.due = Some(Utc::now());
+    present.tags.push("personal".into());
+
+    let mut transaction = db.task_transaction()?;
+    transaction.insert_task(&missing)?;
+    transaction.insert_task(&present)?;
+    transaction.commit()?;
+
+    let term = "!project:work"
+        .parse::<TaskQueryTerm>()
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let tasks = db.task_query(&TaskQuery::Filter {
+        terms: vec![term],
+        statuses: vec![TaskStatus::Pending],
+        limit: None,
+    })?;
+
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].id, missing.id);
     Ok(())
 }
