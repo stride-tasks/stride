@@ -3,6 +3,7 @@ mod log;
 mod plugin;
 mod repository;
 mod storage;
+mod task;
 
 pub use backend::{BackendGetHandler, BackendListHandler};
 pub use log::{LogEventHandler, LogGetHandler};
@@ -20,3 +21,4 @@ pub use repository::{
     RepositoryUpdateHandler,
 };
 pub use storage::{StorageGetHandler, StorageListHandler, StorageRemoveHandler, StorageSetHandler};
+pub use task::TaskQueryParseHandler;
