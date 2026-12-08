@@ -124,6 +124,15 @@ impl TaskQuery {
             Self::Not { terms } => !terms.iter().all(|term| term.matches(task)),
         }
     }
+
+    /// Formats this query using the task query text syntax.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query cannot be represented as text.
+    pub fn format(&self) -> Result<String, Box<str>> {
+        format_query(self, 0)
+    }
 }
 
 impl FromStr for TaskQuery {
@@ -131,6 +140,92 @@ impl FromStr for TaskQuery {
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
         QueryTermParser::new(input)?.parse()
+    }
+}
+
+fn format_query(query: &TaskQuery, parent_precedence: u8) -> Result<String, Box<str>> {
+    let precedence = query_precedence(query);
+    let formatted = match query {
+        TaskQuery::Id { .. } => {
+            return Err("ID filters cannot be represented in text queries".into());
+        }
+        TaskQuery::Tag { tag } => format!("+{}", format_value(tag, "tag")?),
+        TaskQuery::Project { project } => {
+            format!("project:{}", format_value(project, "project")?)
+        }
+        TaskQuery::Priority { priority } => match priority {
+            TaskPriority::High => "priority:high",
+            TaskPriority::Medium => "priority:medium",
+            TaskPriority::Low => "priority:low",
+        }
+        .into(),
+        TaskQuery::Status { status } => match status {
+            TaskStatus::Pending => "status:pending",
+            TaskStatus::Done => "status:done",
+            TaskStatus::Deleted => "status:deleted",
+        }
+        .into(),
+        TaskQuery::Due { due } => format!("due:{}", if *due { "any" } else { "none" }),
+        TaskQuery::Text { text } => format_value(text, "text")?.into(),
+        TaskQuery::And { terms } => format_terms(terms, " and ", precedence)?,
+        TaskQuery::Or { terms } => format_terms(terms, " or ", precedence)?,
+        TaskQuery::Not { terms } => format_not(terms, precedence)?,
+    };
+    Ok(if precedence < parent_precedence {
+        format!("({formatted})")
+    } else {
+        formatted
+    })
+}
+
+fn format_terms(terms: &[TaskQuery], separator: &str, precedence: u8) -> Result<String, Box<str>> {
+    if terms.is_empty() {
+        return Err("query groups cannot be empty".into());
+    }
+    terms
+        .iter()
+        .map(|term| format_query(term, precedence))
+        .collect::<Result<Vec<_>, _>>()
+        .map(|terms| terms.join(separator))
+}
+
+fn format_not(terms: &[TaskQuery], precedence: u8) -> Result<String, Box<str>> {
+    if terms.is_empty() {
+        return Err("not groups cannot be empty".into());
+    }
+    let inner = if let [term] = terms {
+        format_query(term, precedence)?
+    } else {
+        format!("({})", format_terms(terms, " and ", 2)?)
+    };
+    Ok(format!("not {inner}"))
+}
+
+fn format_value(value: &str, field: &str) -> Result<String, Box<str>> {
+    if value.is_empty() {
+        return Err(format!("{field} filters cannot be empty").into());
+    }
+    let reserved = matches!(
+        value.to_ascii_lowercase().as_str(),
+        "and" | "&&" | "or" | "||" | "not"
+    );
+    let invalid_text_prefix = field == "text" && value.starts_with(['+', '-']);
+    let invalid_text_field = field == "text" && value.contains(':');
+    let contains_separator = value
+        .chars()
+        .any(|character| character.is_whitespace() || matches!(character, '(' | ')' | '!'));
+    if contains_separator || invalid_text_prefix || invalid_text_field || reserved {
+        return Err(format!("'{value}' cannot be represented in a text {field} filter").into());
+    }
+    Ok(value.into())
+}
+
+fn query_precedence(query: &TaskQuery) -> u8 {
+    match query {
+        TaskQuery::Or { .. } => 1,
+        TaskQuery::And { .. } => 2,
+        TaskQuery::Not { .. } => 3,
+        _ => 4,
     }
 }
 

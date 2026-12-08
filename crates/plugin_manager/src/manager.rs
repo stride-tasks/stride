@@ -130,7 +130,9 @@ impl PluginManager {
                 task_permission.is_some_and(|task| task.remove),
                 "task.remove",
             ),
-            api::TaskQueryParseMethod::NAME | api::RepositoryTaskQueryMethod::NAME => {
+            api::TaskQueryParseMethod::NAME
+            | api::TaskQueryFormatMethod::NAME
+            | api::RepositoryTaskQueryMethod::NAME => {
                 (task_permission.is_some_and(|task| task.query), "task.query")
             }
             api::RepositoryExportMethod::NAME => {

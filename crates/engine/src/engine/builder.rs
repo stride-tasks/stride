@@ -14,7 +14,7 @@ use crate::{
         RepositorySyncHandler, RepositoryTagListHandler, RepositoryTaskAddHandler,
         RepositoryTaskQueryHandler, RepositoryTaskRemoveHandler, RepositoryTaskUpdateHandler,
         RepositoryUpdateHandler, StorageGetHandler, StorageListHandler, StorageRemoveHandler,
-        StorageSetHandler, TaskQueryParseHandler,
+        StorageSetHandler, TaskQueryFormatHandler, TaskQueryParseHandler,
     },
 };
 
@@ -77,6 +77,7 @@ impl EngineBuilder {
     #[must_use]
     pub fn insert_default_methods(self) -> Self {
         self.command("task.query.parse", TaskQueryParseHandler)
+            .command("task.query.format", TaskQueryFormatHandler)
             .command("backend.list", BackendListHandler)
             .command("backend.get", BackendGetHandler)
             .command("log.event", LogEventHandler)

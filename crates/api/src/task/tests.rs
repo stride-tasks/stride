@@ -40,3 +40,37 @@ fn filters_task_fields() -> Result<(), Box<str>> {
     assert!(!filter.matches(&task));
     Ok(())
 }
+
+#[test]
+fn formats_query_with_precedence() -> Result<(), Box<str>> {
+    let query = TaskQuery::And {
+        terms: vec![
+            TaskQuery::Or {
+                terms: vec![
+                    TaskQuery::Tag { tag: "work".into() },
+                    TaskQuery::Tag {
+                        tag: "freelance".into(),
+                    },
+                ],
+            },
+            TaskQuery::Not {
+                terms: vec![TaskQuery::Project {
+                    project: "archive".into(),
+                }],
+            },
+        ],
+    };
+
+    let formatted = query.format()?;
+    assert_eq!(formatted, "(+work or +freelance) and not project:archive");
+    assert_eq!(formatted.parse::<TaskQuery>()?, query);
+    Ok(())
+}
+
+#[test]
+fn rejects_query_that_text_cannot_represent() {
+    let query = TaskQuery::Text {
+        text: "two words".into(),
+    };
+    assert!(query.format().is_err());
+}

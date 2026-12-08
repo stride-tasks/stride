@@ -21,4 +21,4 @@ pub use repository::{
     RepositoryUpdateHandler,
 };
 pub use storage::{StorageGetHandler, StorageListHandler, StorageRemoveHandler, StorageSetHandler};
-pub use task::TaskQueryParseHandler;
+pub use task::{TaskQueryFormatHandler, TaskQueryParseHandler};
