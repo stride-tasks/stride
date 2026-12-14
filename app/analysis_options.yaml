@@ -72,7 +72,6 @@ linter:
     avoid_implementing_value_types: true
     avoid_js_rounded_ints: true
     avoid_multiple_declarations_per_line: true
-    avoid_private_typedef_functions: false
     avoid_redundant_argument_values: true
     avoid_returning_this: true
     avoid_setters_without_getters: true
@@ -91,7 +90,6 @@ linter:
     no_runtimeType_toString: true
     noop_primitive_operations: true
     omit_local_variable_types: true
-    one_member_abstracts: true
     only_throw_errors: true
     parameter_assignments: false
     prefer_asserts_in_initializer_lists: true
@@ -108,13 +106,11 @@ linter:
     sort_unnamed_constructors_first: true
     tighten_type_of_initializing_formals: true
     type_annotate_public_apis: true
-    unnecessary_await_in_return: true
     unnecessary_breaks: true
     unnecessary_lambdas: true
     unnecessary_null_aware_operator_on_extension_on_nullable: true
     unnecessary_parenthesis: true
     unnecessary_raw_strings: true
-    use_if_null_to_convert_nulls_to_bools: true
     use_is_even_rather_than_modulo: true
     use_late_for_private_fields_and_variables: true
     use_named_constants: true
