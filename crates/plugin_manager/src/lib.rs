@@ -404,7 +404,6 @@ impl PluginManager {
                 api::StorageListMethod::NAME
                     | api::StorageGetMethod::NAME
                     | api::StorageSetMethod::NAME
-                    | api::StorageRemoveMethod::NAME
             ) {
                 if let Some(error) = self.method_permission_error(&plugin_name, method) {
                     return Err(Error::InvalidPluginCall(error));

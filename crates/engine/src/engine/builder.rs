@@ -13,8 +13,8 @@ use crate::{
         RepositoryListHandler, RepositoryProjectListHandler, RepositoryRemoveHandler,
         RepositorySyncHandler, RepositoryTagListHandler, RepositoryTaskAddHandler,
         RepositoryTaskQueryHandler, RepositoryTaskRemoveHandler, RepositoryTaskUpdateHandler,
-        RepositoryUpdateHandler, StorageGetHandler, StorageListHandler, StorageRemoveHandler,
-        StorageSetHandler, TaskQueryFormatHandler, TaskQueryParseHandler,
+        RepositoryUpdateHandler, StorageGetHandler, StorageListHandler, StorageSetHandler,
+        TaskQueryFormatHandler, TaskQueryParseHandler,
     },
 };
 
@@ -110,7 +110,6 @@ impl EngineBuilder {
             .command("storage.list", StorageListHandler)
             .command("storage.get", StorageGetHandler)
             .command("storage.set", StorageSetHandler)
-            .command("storage.remove", StorageRemoveHandler)
     }
 
     #[must_use]

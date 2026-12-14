@@ -166,32 +166,21 @@ impl PluginStorage {
 
     /// Emits a request to set an unqualified key.
     ///
+    /// Setting value to [`None`] will remove the key-value pair.
+    ///
     /// # Errors
     ///
     /// Returns an error if the key is invalid or the method cannot be serialized.
-    pub fn set(&self, key: &str, value: api::ConfigValue) -> Result<(), PluginStorageError> {
+    pub fn set(
+        &self,
+        key: &str,
+        value: Option<api::ConfigValue>,
+    ) -> Result<(), PluginStorageError> {
         let key = unqualified_key(key)?;
         emit_method(&api::StorageSetMethod {
             repository_id: self.repository_id,
             key,
             value,
-        })?;
-        Ok(())
-    }
-
-    /// Emits a request to remove the given unqualified keys.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if a key is invalid or the method cannot be serialized.
-    pub fn remove<K: AsRef<str>>(&self, keys: &[K]) -> Result<(), PluginStorageError> {
-        let items = keys
-            .iter()
-            .map(|key| unqualified_key(key.as_ref()))
-            .collect::<Result<Vec<_>, _>>()?;
-        emit_method(&api::StorageRemoveMethod {
-            repository_id: self.repository_id,
-            items,
         })?;
         Ok(())
     }

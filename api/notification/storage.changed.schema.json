@@ -15,8 +15,7 @@
         "params": {
             "type": "object",
             "required": [
-                "key",
-                "value"
+                "key"
             ],
             "properties": {
                 "repository-id": {

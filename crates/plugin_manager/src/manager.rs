@@ -147,8 +147,7 @@ impl PluginManager {
             }
             api::StorageListMethod::NAME
             | api::StorageGetMethod::NAME
-            | api::StorageSetMethod::NAME
-            | api::StorageRemoveMethod::NAME => (true, "storage"),
+            | api::StorageSetMethod::NAME => (true, "storage"),
             _ => return Some(format!("unsupported API method '{method}'").into()),
         };
 

@@ -27,7 +27,7 @@ pub(crate) fn sanitize_plugin_storage_call(
             let key = qualify_key(&group, &key)?;
             params.insert("key".into(), Value::String(key));
         }
-        api::StorageGetMethod::NAME | api::StorageRemoveMethod::NAME => {
+        api::StorageGetMethod::NAME => {
             let params = params_map(call)?;
             let Value::Array(items) = params
                 .get("items")

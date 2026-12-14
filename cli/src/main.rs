@@ -261,7 +261,7 @@ async fn set_current_repository(engine: &Arc<Engine>, id: Uuid) -> anyhow::Resul
         .execute(StorageSetMethod {
             repository_id: None,
             key: CURRENT_REPOSITORY_KEY.into(),
-            value: ConfigValue::Uuid { value: id },
+            value: Some(ConfigValue::Uuid { value: id }),
         })
         .await?;
     Ok(())

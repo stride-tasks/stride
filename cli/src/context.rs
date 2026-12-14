@@ -1,10 +1,7 @@
 use std::sync::Arc;
 
 use anyhow::{Result, bail};
-use stride_api::{
-    ConfigValue, StorageGetMethod, StorageListMethod, StorageRemoveMethod, StorageSetMethod,
-    TaskQuery,
-};
+use stride_api::{ConfigValue, StorageGetMethod, StorageListMethod, StorageSetMethod, TaskQuery};
 use stride_engine::Engine;
 
 #[cfg(test)]
@@ -101,9 +98,10 @@ async fn show(engine: &Arc<Engine>, arguments: &[String]) -> Result<()> {
 async fn clear(engine: &Arc<Engine>, arguments: &[String]) -> Result<()> {
     require_no_arguments("none", arguments)?;
     engine
-        .execute(StorageRemoveMethod {
+        .execute(StorageSetMethod {
             repository_id: None,
-            items: vec![ACTIVE_CONTEXT_KEY.into()],
+            key: ACTIVE_CONTEXT_KEY.into(),
+            value: None,
         })
         .await?;
     Ok(())
@@ -124,12 +122,16 @@ async fn delete(engine: &Arc<Engine>, arguments: &[String]) -> Result<()> {
     {
         keys.push(ACTIVE_CONTEXT_KEY.into());
     }
-    engine
-        .execute(StorageRemoveMethod {
-            repository_id: None,
-            items: keys,
-        })
-        .await?;
+    for key in keys {
+        engine
+            .execute(StorageSetMethod {
+                repository_id: None,
+                key,
+                value: None,
+            })
+            .await?;
+    }
+
     Ok(())
 }
 
@@ -169,7 +171,7 @@ async fn set_string(engine: &Arc<Engine>, key: Box<str>, value: Box<str>) -> Res
         .execute(StorageSetMethod {
             repository_id: None,
             key,
-            value: ConfigValue::string(value),
+            value: Some(ConfigValue::string(value)),
         })
         .await?;
     Ok(())
