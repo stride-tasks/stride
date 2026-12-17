@@ -17,16 +17,16 @@ dependencies:
   material_ui: ^1.11.1
   cupertino_icons: ^2.0.0
   ffi: ^2.2.0
-  uuid: ^4.6.0
+  uuid: ^4.7.0
   path: ^1.9.1
   path_provider: ^2.1.6
   freezed_annotation: ^3.1.0
   font_awesome_flutter: ^11.0.0
-  file_picker: ^13.4.1
+  file_picker: ^13.6.3
   qr_flutter: ^4.1.0
   url_launcher: ^6.3.2
   intersperse: ^2.0.0
-  http: ^1.6.0
+  http: ^1.7.0
   flutter_native_splash: ^2.4.8
   flutter_foreground_task: ^11.0.3
   async: ^2.13.0
