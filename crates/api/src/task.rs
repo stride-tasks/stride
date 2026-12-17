@@ -166,7 +166,7 @@ fn format_query(query: &TaskQuery, parent_precedence: u8) -> Result<String, Box<
         }
         .into(),
         TaskQuery::Due { due } => format!("due:{}", if *due { "any" } else { "none" }),
-        TaskQuery::Text { text } => format_value(text, "text")?.into(),
+        TaskQuery::Text { text } => format_value(text, "text")?,
         TaskQuery::And { terms } => format_terms(terms, " and ", precedence)?,
         TaskQuery::Or { terms } => format_terms(terms, " or ", precedence)?,
         TaskQuery::Not { terms } => format_not(terms, precedence)?,

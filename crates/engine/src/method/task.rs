@@ -5,13 +5,13 @@ use async_trait::async_trait;
 use crate::{Engine, Result, TypedCommandHandler};
 
 #[derive(Debug, thiserror::Error)]
-#[error("invalid task query: {message}")]
+#[error("{message}")]
 struct InvalidTaskQuery {
     message: Box<str>,
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("cannot format task query: {message}")]
+#[error("{message}")]
 struct UnformattableTaskQuery {
     message: Box<str>,
 }
