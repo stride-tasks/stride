@@ -1,8 +1,8 @@
 use indoc::indoc;
-use rusqlite::{Connection, OptionalExtension, Transaction};
+use rusqlite::{Connection, Transaction};
 use stride_api::{ConfigValue, StorageItem};
 
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 use crate::{Error, Migration, Result, apply_migrations};
 
@@ -27,15 +27,44 @@ CREATE TABLE storage_item_table (
 
 ";
 
-/// Creates the table used by [`StorageTransaction`].
+/// Creates the legacy storage tables.
 ///
-/// Add it to the migration list of any database that should have a key-value storage.
+/// Add it and [`StorageKeyMigration`] to the migration list of any database that should have
+/// key-value storage.
 #[derive(Debug, Clone, Copy)]
 pub struct StorageMigration;
 
 impl Migration for StorageMigration {
     fn sql(&self) -> &str {
         SQL
+    }
+}
+
+const MERGE_KEY_SQL: &str = r"
+ALTER TABLE storage_item_table RENAME TO storage_item_table_with_namespace;
+
+CREATE TABLE storage_item_table (
+    `key` TEXT NOT NULL PRIMARY KEY CHECK (length(`key`) != 0),
+    `type` TEXT NOT NULL,
+    `value` BLOB NOT NULL
+) WITHOUT ROWID, STRICT;
+
+INSERT INTO storage_item_table (`key`, `type`, `value`)
+SELECT n.name || '.' || i.key, i.type, i.value
+FROM storage_item_table_with_namespace i
+JOIN storage_namespace_table n ON n.id = i.namespace_id;
+
+DROP TABLE storage_item_table_with_namespace;
+DROP TABLE storage_namespace_table;
+";
+
+/// Merges storage groups and keys into dotted hierarchical keys.
+#[derive(Debug, Clone, Copy)]
+pub struct StorageKeyMigration;
+
+impl Migration for StorageKeyMigration {
+    fn sql(&self) -> &str {
+        MERGE_KEY_SQL
     }
 }
 
@@ -46,22 +75,33 @@ fn is_valid_name(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
-/// Splits a `group:key` query into its group and key.
+/// Validates and returns a dotted storage key.
 ///
-/// Both parts are '.' separated lists of non-empty names,
-/// where a name is made of ASCII alphanumerics, '-' or '_'.
-pub fn parse_key(query: &str) -> Result<(&str, &str)> {
-    query
-        .split_once(':')
-        .filter(|(group, key)| {
-            group.split('.').all(is_valid_name) && key.split('.').all(is_valid_name)
-        })
-        .ok_or_else(|| Error::InvalidKey { key: query.into() })
+/// Each part is a non-empty name made of ASCII alphanumerics, '-' or '_'.
+pub fn parse_key(key: &str) -> Result<&str> {
+    key.split('.')
+        .all(is_valid_name)
+        .then_some(key)
+        .ok_or_else(|| Error::InvalidKey { key: key.into() })
 }
 
-/// Checks that the key is a valid `group:key` query.
-pub fn validate_key(key: &str) -> Result<()> {
-    parse_key(key).map(|_| ())
+#[derive(Debug, Clone, Copy)]
+struct StorageQuery<'a> {
+    key: &'a str,
+    recursive: bool,
+}
+
+impl<'a> StorageQuery<'a> {
+    fn parse(query: &'a str) -> Result<Self> {
+        let (key, recursive) = match query.strip_suffix(".*") {
+            Some(key) => (key, true),
+            None => (query, false),
+        };
+        Ok(Self {
+            key: parse_key(key)?,
+            recursive,
+        })
+    }
 }
 
 /// Key-value storage over a connection to a database that applied [`StorageMigration`].
@@ -76,103 +116,80 @@ impl<'a> StorageTransaction<'a> {
         Self { transaction }
     }
 
-    /// Lists all the stored items, ordered by group and key.
-    pub fn list(&self) -> Result<Vec<StorageItem>> {
-        self.list_in_group(None)
+    /// Lists items matching an exact key or a recursive `key.*` query, ordered by key.
+    pub fn list_matching(&self, query: &str) -> Result<Vec<StorageItem>> {
+        self.items_matching(StorageQuery::parse(query)?)
     }
 
-    /// Lists the stored items in one group, ordered by key.
-    pub fn list_group(&self, group: &str) -> Result<Vec<StorageItem>> {
-        let query = format!("{group}:_");
-        parse_key(&query)?;
-        self.list_in_group(Some(group))
+    /// Gets items matching the given exact keys or recursive `key.*` queries.
+    pub fn get<K: AsRef<str>>(&self, queries: &[K]) -> Result<Vec<StorageItem>> {
+        let queries = queries
+            .iter()
+            .map(|query| StorageQuery::parse(query.as_ref()))
+            .collect::<Result<Vec<_>>>()?;
+        let mut items = BTreeMap::new();
+
+        for query in queries {
+            for item in self.items_matching(query)? {
+                items.entry(item.key.clone()).or_insert(item);
+            }
+        }
+
+        Ok(items.into_values().collect())
     }
 
-    fn list_in_group(&self, group: Option<&str>) -> Result<Vec<StorageItem>> {
+    fn items_matching(&self, query: StorageQuery<'_>) -> Result<Vec<StorageItem>> {
+        if query.recursive {
+            let lower_bound = format!("{}.", query.key);
+            let upper_bound = format!("{}/", query.key);
+            let mut sql = self.transaction.prepare_cached(indoc! {"
+                SELECT key, type, value
+                FROM storage_item_table
+                WHERE key >= ?1 AND key < ?2
+                ORDER BY key
+            "})?;
+            let rows = sql.query_map((&lower_bound, &upper_bound), Self::row_to_item)?;
+            return rows.map(|row| row?).collect();
+        }
+
         let mut sql = self.transaction.prepare_cached(indoc! {"
-            SELECT n.name || ':' || i.key AS key, i.type, i.value
-            FROM storage_item_table i
-            JOIN storage_namespace_table n ON n.id = i.namespace_id
-            WHERE (?1 IS NULL OR n.name = ?1)
-            ORDER BY n.name, i.key
+            SELECT key, type, value
+            FROM storage_item_table
+            WHERE key = ?1
         "})?;
-        let rows = sql.query_map([group], Self::row_to_item)?;
+        let rows = sql.query_map([query.key], Self::row_to_item)?;
         rows.map(|row| row?).collect()
     }
 
-    /// Gets the items of the given `group:key` queries, keys that are not stored are omitted.
-    pub fn get<K: AsRef<str>>(&self, keys: &[K]) -> Result<Vec<StorageItem>> {
-        let mut sql = self.transaction.prepare_cached(indoc! {"
-            SELECT ?1 || ':' || i.key AS key, i.type, i.value
-            FROM storage_item_table i
-            JOIN storage_namespace_table n ON n.id = i.namespace_id
-            WHERE n.name = ?1 AND i.key = ?2
-        "})?;
-
-        let mut items = Vec::with_capacity(keys.len());
-        for key in keys {
-            let (group, key) = parse_key(key.as_ref())?;
-            if let Some(item) = sql.query_row((group, key), Self::row_to_item).optional()? {
-                items.push(item?);
-            }
-        }
-        Ok(items)
-    }
-
     /// Adds the key, or changes its value if it already exists.
-    pub fn set(&self, query: &str, value: &ConfigValue) -> Result<()> {
-        let (group, key) = parse_key(query)?;
-        self.transaction
-            .prepare_cached(indoc! {"
-            INSERT INTO storage_namespace_table (name) VALUES (?1)
-            ON CONFLICT (name) DO NOTHING
-        "})?
-            .execute((group,))?;
-
+    pub fn set(&self, key: &str, value: &ConfigValue) -> Result<()> {
+        let key = parse_key(key)?;
         let mut sql = self.transaction.prepare_cached(indoc! {"
-            INSERT INTO storage_item_table (namespace_id, key, type, value)
-            VALUES ((SELECT id FROM storage_namespace_table WHERE name = ?1), ?2, ?3, ?4)
-            ON CONFLICT (namespace_id, key) DO UPDATE SET type = excluded.type, value = excluded.value
+            INSERT INTO storage_item_table (key, type, value)
+            VALUES (?1, ?2, ?3)
+            ON CONFLICT (key) DO UPDATE SET type = excluded.type, value = excluded.value
         "})?;
-        sql.execute((
-            group,
-            key,
-            value.as_type_name(),
-            value.as_value_boxed_slice(),
-        ))?;
+        sql.execute((key, value.as_type_name(), value.as_value_boxed_slice()))?;
         Ok(())
     }
 
     /// Removes the given keys atomically, returns the keys that were actually removed.
-    ///
-    /// Groups that become empty are removed as well.
     pub fn remove<K: AsRef<str>>(&self, keys: &[K]) -> Result<Vec<Box<str>>> {
         let keys = keys
             .iter()
-            .map(|key| parse_key(key.as_ref()).map(|(group, name)| (key.as_ref(), group, name)))
+            .map(|key| parse_key(key.as_ref()))
             .collect::<Result<Vec<_>>>()?;
 
         let mut removed = Vec::new();
-        {
-            let mut sql = self.transaction.prepare_cached(indoc! {"
-                DELETE FROM storage_item_table
-                WHERE key = ?2
-                  AND namespace_id = (SELECT id FROM storage_namespace_table WHERE name = ?1)
-            "})?;
-            for (query, group, key) in keys {
-                if sql.execute((group, key))? != 0 {
-                    removed.push(query.into());
-                }
+        let mut sql = self.transaction.prepare_cached(indoc! {"
+            DELETE FROM storage_item_table
+            WHERE key = ?1
+        "})?;
+        for key in keys {
+            if sql.execute([key])? != 0 {
+                removed.push(key.into());
             }
         }
-
-        self.transaction.execute(
-            indoc! {"
-                DELETE FROM storage_namespace_table
-                WHERE id NOT IN (SELECT DISTINCT namespace_id FROM storage_item_table)
-            "},
-            (),
-        )?;
         Ok(removed)
     }
 
@@ -214,7 +231,7 @@ impl StorageDatabase {
     }
 
     fn init(mut connection: Connection) -> Result<Self> {
-        apply_migrations(&mut connection, &[&StorageMigration])?;
+        apply_migrations(&mut connection, &[&StorageMigration, &StorageKeyMigration])?;
         Ok(Self { connection })
     }
 

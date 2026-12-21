@@ -6,12 +6,12 @@ import 'package:uuid/uuid.dart';
 /// The application settings, stored in the global storage.
 @immutable
 class Setting {
-  static const currentRepositoryKey = 'core:current-repository';
-  static const periodicSyncKey = 'app:periodic-sync';
-  static const periodicSyncIntervalKey = 'app:periodic-sync-interval';
-  static const darkModeKey = 'app:dark-mode';
+  static const currentRepositoryKey = 'core.current-repository';
+  static const periodicSyncKey = 'app.periodic-sync';
+  static const periodicSyncIntervalKey = 'app.periodic-sync-interval';
+  static const darkModeKey = 'app.dark-mode';
 
-  static const separateTasksByKey = 'app:separate-tasks-by';
+  static const separateTasksByKey = 'app.separate-tasks-by';
   static const separateTasksByNone = 'none';
   static const separateTasksByProject = 'project';
 

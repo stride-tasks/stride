@@ -46,11 +46,7 @@ impl TypedCommandHandler for StorageListHandler {
         method: Self::Method,
     ) -> Result<crate::api::StorageListMethodResult> {
         let items = with_storage(&engine, method.repository_id, |storage| {
-            if let Some(group) = method.group.as_deref() {
-                storage.list_group(group)
-            } else {
-                storage.list()
-            }
+            storage.list_matching(&method.key)
         })
         .await?;
         Ok(crate::api::StorageListMethodResult { items })
@@ -93,7 +89,7 @@ impl TypedCommandHandler for StorageSetHandler {
             if let Some(value) = &method.value {
                 storage.set(&method.key, value)?;
             } else {
-                storage.remove(&[method.key.clone()])?;
+                storage.remove(&[method.key.as_ref()])?;
             }
             storage.commit()
         })

@@ -8,7 +8,9 @@ mod storage;
 
 pub use error::{Error, Result};
 pub use migration::{Migration, apply_migrations};
-pub use storage::{StorageDatabase, StorageMigration, StorageTransaction, parse_key, validate_key};
+pub use storage::{
+    StorageDatabase, StorageKeyMigration, StorageMigration, StorageTransaction, parse_key,
+};
 
 /// Re-export so users of this crate use the same sqlite version.
 pub use rusqlite;

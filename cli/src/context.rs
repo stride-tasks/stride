@@ -7,8 +7,8 @@ use stride_engine::Engine;
 #[cfg(test)]
 mod tests;
 
-const ACTIVE_CONTEXT_KEY: &str = "core:current-context";
-const CONTEXT_GROUP: &str = "context";
+const ACTIVE_CONTEXT_KEY: &str = "core.current-context";
+const CONTEXT_PREFIX: &str = "context";
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ActiveContext {
@@ -74,11 +74,11 @@ async fn list(engine: &Arc<Engine>, arguments: &[String]) -> Result<()> {
     let result = engine
         .execute(StorageListMethod {
             repository_id: None,
-            group: Some(CONTEXT_GROUP.into()),
+            key: format!("{CONTEXT_PREFIX}.*").into(),
         })
         .await?;
     for item in result.items {
-        let Some(name) = item.key.strip_prefix("context:") else {
+        let Some(name) = item.key.strip_prefix("context.") else {
             continue;
         };
         println!("{name}\t{}", string_value(&item.value, &item.key)?);
@@ -154,7 +154,7 @@ async fn get_string(engine: &Arc<Engine>, key: &str) -> Result<Option<Box<str>>>
     result
         .items
         .into_iter()
-        .next()
+        .find(|item| item.key.as_ref() == key)
         .map(|item| string_value(&item.value, key))
         .transpose()
 }
@@ -188,7 +188,7 @@ fn context_key(name: &str) -> Result<Box<str>> {
     {
         bail!("invalid context name '{name}'");
     }
-    Ok(format!("{CONTEXT_GROUP}:{name}").into())
+    Ok(format!("{CONTEXT_PREFIX}.{name}").into())
 }
 
 fn is_reserved_name(name: &str) -> bool {
