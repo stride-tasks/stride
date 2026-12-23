@@ -1,10 +1,10 @@
-import 'dart:io';
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:stride/api.dart';
 import 'package:stride/context.dart';
-import 'package:stride/controllers/task_controller.dart';
+import 'package:stride/routes/task_query_visual_route.dart';
 import 'package:stride/setting.dart';
+import 'package:stride/task_context.dart';
 
 class TaskFilterRoute extends StatefulWidget {
   const TaskFilterRoute({super.key});
@@ -14,146 +14,96 @@ class TaskFilterRoute extends StatefulWidget {
 }
 
 class _TaskFilterRouteState extends State<TaskFilterRoute> {
-  final TextEditingController searchController = TextEditingController();
-  Set<TaskStatus> status = <TaskStatus>{TaskStatus.pending};
-  late String separateTasksBy;
+  late Future<void> _loading;
+  List<TaskContextDefinition> _drafts = [];
+  String? _activeName;
 
   @override
   void initState() {
     super.initState();
-
-    final query = context.taskController.activeQuery;
-    if (query case TaskQuery_Filter(:final terms)) {
-      for (final term in terms) {
-        if (term case TaskQueryTerm_Text(:final text)) {
-          searchController.text = text;
-          break;
-        }
-      }
-      status = _statusesFromTerms(terms) ?? TaskStatus.values.toSet();
-    }
-    separateTasksBy = RustContext.setting.value.separateTasksBy;
+    _loading = _load();
   }
 
-  Set<TaskStatus>? _statusesFromTerms(List<TaskQueryTerm> terms) {
-    Set<TaskStatus>? statuses;
-    for (final term in terms) {
-      if (term case TaskQueryTerm_Status(:final status)) {
-        statuses ??= <TaskStatus>{};
-        statuses.add(status);
-      } else if (term case TaskQueryTerm_Or(:final terms)) {
-        final nestedStatuses = _statusesFromTerms(terms);
-        if (terms.isEmpty || nestedStatuses != null) {
-          statuses ??= <TaskStatus>{};
-          statuses.addAll(nestedStatuses ?? const <TaskStatus>{});
-        }
-      }
-    }
-    return statuses;
-  }
-
-  @override
-  void dispose() {
-    searchController.dispose();
-    super.dispose();
+  Future<void> _load() async {
+    final snapshot = await TaskContextStorage.load();
+    _drafts = List.of(snapshot.contexts);
+    // A dangling stored name falls back to "Pending tasks".
+    _activeName = _drafts.any((draft) => draft.name == snapshot.activeName)
+        ? snapshot.activeName
+        : null;
   }
 
   @override
   Widget build(BuildContext context) {
-    final isMobilePlatform = Platform.isAndroid || Platform.isIOS;
     return Scaffold(
-      appBar: AppBar(title: const Text('Filters')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: 20.0, horizontal: 10.0),
-        child: Column(
+      appBar: AppBar(title: const Text('Task filters')),
+      body: FutureBuilder(
+        future: _loading,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.error_outline, size: 40),
+                    const SizedBox(height: 12),
+                    Text('${snapshot.error}', textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: () => setState(() {
+                        _loading = _load();
+                      }),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          return _body();
+        },
+      ),
+    );
+  }
+
+  Widget _body() {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 920),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
           children: [
-            TextField(
-              controller: searchController,
-              autofocus: true,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                labelText: 'Search',
-              ),
-            ),
-            const SizedBox(height: 8.0),
-            SegmentedButton<TaskStatus>(
-              segments: <ButtonSegment<TaskStatus>>[
-                ButtonSegment<TaskStatus>(
-                  value: TaskStatus.pending,
-                  icon: const Icon(Icons.calendar_month),
-                  label: isMobilePlatform ? null : const Text('Pending'),
-                  tooltip: 'Pending',
-                ),
-                ButtonSegment<TaskStatus>(
-                  value: TaskStatus.done,
-                  icon: const Icon(Icons.check_box),
-                  label: isMobilePlatform ? null : const Text('Done'),
-                  tooltip: 'Done',
-                ),
-                ButtonSegment<TaskStatus>(
-                  value: TaskStatus.deleted,
-                  icon: const Icon(Icons.delete),
-                  label: isMobilePlatform ? null : const Text('Deleted'),
-                  tooltip: 'Deleted',
-                ),
-                // TODO: Uncomment when waiting and recurring tasks are implemented.
-                // ButtonSegment<TaskStatus>(
-                //   value: TaskStatus.waiting,
-                //   icon: const Icon(Icons.alarm),
-                //   label: isMobilePlatform ? null : const Text('Waiting'),
-                //   tooltip: 'Waiting',
-                // ),
-                // ButtonSegment<TaskStatus>(
-                //   value: TaskStatus.recurring,
-                //   icon: const Icon(Icons.repeat_on),
-                //   label: isMobilePlatform ? null : const Text('Recurring'),
-                //   tooltip: 'Recurring',
-                // ),
-              ],
-              selected: status,
-              onSelectionChanged: (newSelection) {
-                setState(() {
-                  status = newSelection;
-                });
-              },
-              multiSelectionEnabled: true,
-              showSelectedIcon: !isMobilePlatform,
-              selectedIcon: const Icon(Icons.check),
-            ),
-            const SizedBox(height: 10.0),
-            DropdownButtonFormField<String>(
-              initialValue: separateTasksBy,
-              decoration: const InputDecoration(
-                labelText: 'Separate tasks by',
-                prefixIcon: Icon(Icons.folder_open),
-              ),
-              items: [
-                const DropdownMenuItem(
-                  value: Setting.separateTasksByNone,
-                  child: Text('None'),
-                ),
-                const DropdownMenuItem(
-                  value: Setting.separateTasksByProject,
-                  child: Text('Project'),
-                ),
-                if (separateTasksBy != Setting.separateTasksByNone &&
-                    separateTasksBy != Setting.separateTasksByProject)
-                  DropdownMenuItem(
-                    value: separateTasksBy,
-                    child: Text('Unknown: $separateTasksBy'),
-                  ),
-              ],
-              onChanged: (value) {
-                if (value == null) return;
-                setState(() {
-                  separateTasksBy = value;
-                });
-              },
-            ),
-            const SizedBox(height: 10.0),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: _actions(context),
+            Text('Task context', style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 6),
+            _contextRow(null),
+            for (final draft in _drafts) ...[
+              const SizedBox(height: 6),
+              _contextRow(draft),
+            ],
+            _addContextRow(),
+            const SizedBox(height: 18),
+            Text('Display', style: Theme.of(context).textTheme.labelLarge),
+            SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              secondary: const Icon(Icons.folder_open, size: 20),
+              title: const Text('Group by project'),
+              subtitle: const Text('Organize tasks into project sections'),
+              value:
+                  RustContext.setting.value.separateTasksBy ==
+                  Setting.separateTasksByProject,
+              onChanged: (value) => setState(() {
+                RustContext.setting.value = RustContext.setting.value.copyWith(
+                  separateTasksBy: value
+                      ? Setting.separateTasksByProject
+                      : Setting.separateTasksByNone,
+                );
+              }),
             ),
           ],
         ),
@@ -161,34 +111,173 @@ class _TaskFilterRouteState extends State<TaskFilterRoute> {
     );
   }
 
-  List<Widget> _actions(BuildContext context) {
-    return [
-      ElevatedButton.icon(
-        icon: const Icon(Icons.check),
-        label: const Text('Apply'),
-        onPressed: () async {
-          RustContext.setting.value = RustContext.setting.value.copyWith(
-            separateTasksBy: separateTasksBy,
-          );
-          await context.taskController.filter(
-            TaskQuery.filter(
-              terms: [
-                if (searchController.text.isNotEmpty)
-                  TaskQueryTerm.text(text: searchController.text),
-                if (status.length != TaskStatus.values.length)
-                  TaskQueryTerm.or(
-                    terms: status
-                        .map((value) => TaskQueryTerm.status(status: value))
-                        .toList(),
+  Widget _addContextRow() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _drafts.isEmpty ? 'No custom contexts' : '',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: _editContext,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('Add context'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // A null draft is the built-in "Pending tasks" row.
+  Widget _contextRow(TaskContextDefinition? draft) {
+    final active = draft?.name == _activeName;
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(6),
+        side: BorderSide(
+          color: active ? colors.primary : colors.outlineVariant,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: () {
+          setState(() => _activeName = draft?.name);
+          unawaited(_write(() => TaskContextStorage.setActive(draft)));
+        },
+        child: Semantics(
+          selected: draft == null ? null : active,
+          button: draft == null ? null : true,
+          child: ListTile(
+            dense: true,
+            visualDensity: VisualDensity.compact,
+            contentPadding: EdgeInsets.only(
+              left: 8,
+              right: draft == null ? 8 : 0,
+            ),
+            leading: Icon(
+              active
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+              color: active ? colors.primary : null,
+              size: 20,
+            ),
+            title: Text(draft?.name ?? 'Pending tasks'),
+            subtitle: Text(
+              draft?.query ?? 'status:pending',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (active)
+                  Text(
+                    'Active',
+                    style: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(color: colors.primary),
                   ),
+                if (draft != null) ...[
+                  IconButton(
+                    tooltip: 'Edit context',
+                    onPressed: () => unawaited(_editContext(draft)),
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                  ),
+                  IconButton(
+                    tooltip: 'Delete context',
+                    onPressed: () => unawaited(_deleteContext(draft)),
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                  ),
+                ],
               ],
             ),
-          );
-          if (context.mounted) {
-            Navigator.popUntil(context, (route) => route.isFirst);
-          }
-        },
+          ),
+        ),
       ),
-    ];
+    );
+  }
+
+  Future<void> _editContext([TaskContextDefinition? draft]) async {
+    final otherNames = _drafts
+        .where((item) => item != draft)
+        .map((item) => item.name)
+        .toSet();
+    final updated = await Navigator.of(context).push<TaskContextDefinition>(
+      MaterialPageRoute(
+        builder: (context) => TaskQueryVisualRoute(
+          name: draft?.name ?? '',
+          queryText: draft?.query ?? 'status:pending',
+          otherNames: otherNames,
+        ),
+      ),
+    );
+    if (!mounted || updated == null) return;
+    final activate = draft == null || _activeName == draft.name;
+    setState(() {
+      if (draft == null) {
+        _drafts.add(updated);
+      } else {
+        _drafts[_drafts.indexOf(draft)] = updated;
+      }
+      if (activate) _activeName = updated.name;
+    });
+    await _write(() async {
+      await TaskContextStorage.set(updated);
+      if (activate) await TaskContextStorage.setActive(updated);
+      // Removed last so the active name never dangles.
+      if (draft != null && draft.name != updated.name) {
+        await TaskContextStorage.remove(name: draft.name);
+      }
+    });
+  }
+
+  Future<void> _deleteContext(TaskContextDefinition draft) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete context?'),
+        content: Text('Delete "${draft.name}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    final wasActive = _activeName == draft.name;
+    setState(() {
+      _drafts.remove(draft);
+      if (wasActive) _activeName = null;
+    });
+    await _write(() async {
+      if (wasActive) await TaskContextStorage.setActive(null);
+      await TaskContextStorage.remove(name: draft.name);
+    });
+  }
+
+  // TaskController applies the filter when these storage keys change.
+  Future<void> _write(Future<void> Function() write) async {
+    try {
+      await write();
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$error'), behavior: SnackBarBehavior.floating),
+      );
+      setState(() {
+        _loading = _load();
+      });
+    }
   }
 }

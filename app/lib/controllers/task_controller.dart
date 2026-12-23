@@ -5,6 +5,7 @@ import 'package:stride/api.dart';
 import 'package:stride/context.dart';
 import 'package:stride/logging.dart';
 import 'package:stride/setting.dart';
+import 'package:stride/task_context.dart';
 import 'package:uuid/uuid.dart';
 
 class TaskState {
@@ -21,9 +22,11 @@ class TaskController {
 
   UuidValue? repositoryUuid;
   TaskQuery? activeQuery;
+  late final Future<void> _activeContextInitialization;
   final List<StreamSubscription<Notification>> _subscriptions = [];
 
   TaskController() {
+    _activeContextInitialization = _loadActiveContext();
     RustContext.repositories.addListener(_onRepositoriesChanged);
     repositoryUuid = _currentRepositoryUuid();
 
@@ -57,10 +60,12 @@ class TaskController {
     );
     _subscriptions.add(
       RustContext.listenTo<StorageChangedNotification>((event) async {
-        if (event.repositoryId == null &&
-            event.key == Setting.currentRepositoryKey) {
+        if (event.repositoryId != null) return;
+        if (event.key == Setting.currentRepositoryKey) {
           repositoryUuid = (event.value as ConfigValue_Uuid).value;
           await fetch();
+        } else if (_isContextStorageKey(event.key)) {
+          await _refreshActiveContext();
         }
       }),
     );
@@ -88,17 +93,34 @@ class TaskController {
     return repositories.firstOrNull?.id;
   }
 
+  bool _isContextStorageKey(String key) =>
+      key == activeTaskContextKey || key.startsWith(taskContextPrefix);
+
+  Future<void> _loadActiveContext() async {
+    try {
+      activeQuery = await TaskContextStorage.loadActiveQuery();
+    } on Object catch (error, stackTrace) {
+      Log.reportError(
+        error,
+        stackTrace: stackTrace,
+        message: 'failed to load active task context',
+      );
+    }
+  }
+
+  Future<void> _refreshActiveContext() async {
+    await _loadActiveContext();
+    await fetch();
+  }
+
   Future<List<Task>> _tasks() async {
+    await _activeContextInitialization;
     final id = repositoryUuid ?? _currentRepositoryUuid();
     if (id == null) return const [];
 
     final result = await RepositoryTaskQueryMethod(
       repositoryId: id,
-      query:
-          activeQuery ??
-          TaskQuery.filter(
-            terms: [TaskQueryTerm.status(status: TaskStatus.pending)],
-          ),
+      query: activeQuery ?? TaskQuery.status(status: TaskStatus.pending),
     ).execute();
     return result.tasks;
   }

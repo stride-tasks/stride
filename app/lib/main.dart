@@ -14,6 +14,7 @@ import 'package:stride/logging.dart';
 import 'package:stride/notifications.dart';
 import 'package:stride/routes/initial_route.dart';
 import 'package:stride/routes/tasks_route.dart';
+import 'package:stride/setting.dart';
 import 'package:stride/theme.dart';
 import 'package:stride/utils/functions.dart';
 
@@ -50,28 +51,30 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TaskControllerProvider(
-      child: ValueListenableBuilder(
-        valueListenable: RustContext.setting,
-        builder: (context, setting, _) {
-          return MaterialApp(
-            title: 'Stride',
-            theme: generateTheme(darkMode: false),
-            darkTheme: generateTheme(darkMode: true),
-            themeMode: setting.darkMode ? ThemeMode.dark : ThemeMode.light,
-            home: LogNotificationListener(
-              child: _UserPromptListener(
-                child: ValueListenableBuilder(
-                  valueListenable: RustContext.repositories,
-                  builder: (context, repositories, child) =>
-                      repositories.isEmpty
-                      ? const InitialRoute()
-                      : const TasksRoute(),
+    return SettingRegistryProvider(
+      child: TaskControllerProvider(
+        child: ValueListenableBuilder(
+          valueListenable: RustContext.setting,
+          builder: (context, setting, _) {
+            return MaterialApp(
+              title: 'Stride',
+              theme: generateTheme(darkMode: false),
+              darkTheme: generateTheme(darkMode: true),
+              themeMode: setting.darkMode ? ThemeMode.dark : ThemeMode.light,
+              home: LogNotificationListener(
+                child: _UserPromptListener(
+                  child: ValueListenableBuilder(
+                    valueListenable: RustContext.repositories,
+                    builder: (context, repositories, child) =>
+                        repositories.isEmpty
+                        ? const InitialRoute()
+                        : const TasksRoute(),
+                  ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
