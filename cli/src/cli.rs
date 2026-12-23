@@ -116,6 +116,17 @@ pub enum Mode {
         modifiers: Vec<TaskModifier>,
     },
 
+    /// Manage named task filters.
+    Context {
+        /// A context command or the name of a context to activate.
+        #[arg(allow_hyphen_values = true)]
+        command: String,
+
+        /// Arguments for the context command.
+        #[arg(allow_hyphen_values = true)]
+        arguments: Vec<String>,
+    },
+
     /// Undo previous change.
     Undo {
         /// Undo `count` changes.

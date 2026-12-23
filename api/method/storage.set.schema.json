@@ -22,7 +22,7 @@
                 },
                 "key": {
                     "type": "string",
-                    "description": "A `group:key` query: the group (like a namespace) and the key separated by a colon (':'), both made of '.' separated names."
+                    "description": "A dotted key made of non-empty names separated by '.'. A null value removes the key-value pair."
                 },
                 "value": {
                     "$ref": "https://stride-tasks.github.io/stride/api/type/config.value.schema.json",
@@ -30,8 +30,7 @@
                 }
             },
             "required": [
-                "key",
-                "value"
+                "key"
             ]
         },
         "result": {

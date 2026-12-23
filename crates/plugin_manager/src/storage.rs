@@ -15,19 +15,19 @@ pub(crate) fn sanitize_plugin_storage_call(
     method: &str,
     call: &mut Value,
 ) -> Result<(), Box<str>> {
-    let group = format!("plugin.{plugin_name}");
+    let prefix = format!("plugin.{plugin_name}");
     if !is_valid_plugin_name(plugin_name) {
-        return Err(format!("invalid plugin storage group '{group}'").into());
+        return Err(format!("invalid plugin storage prefix '{prefix}'").into());
     }
 
     match method {
         api::StorageSetMethod::NAME => {
             let params = params_map(call)?;
             let key = string_field(params, "key")?;
-            let key = qualify_key(&group, &key)?;
+            let key = qualify_key(&prefix, &key)?;
             params.insert("key".into(), Value::String(key));
         }
-        api::StorageGetMethod::NAME | api::StorageRemoveMethod::NAME => {
+        api::StorageGetMethod::NAME => {
             let params = params_map(call)?;
             let Value::Array(items) = params
                 .get("items")
@@ -42,25 +42,15 @@ pub(crate) fn sanitize_plugin_storage_call(
                     let Value::String(key) = item else {
                         return Err(Box::<str>::from("storage request items must be strings"));
                     };
-                    Ok(Value::String(qualify_key(&group, &key)?))
+                    Ok(Value::String(qualify_query(&prefix, &key)?))
                 })
                 .collect::<Result<Vec<_>, Box<str>>>()?;
             params.insert("items".into(), Value::Array(items));
         }
         api::StorageListMethod::NAME => {
             let params = params_map(call)?;
-            match params.get("group") {
-                None | Some(Value::Null) => {}
-                Some(Value::String(requested_group)) if requested_group.as_ref() == group => {}
-                Some(Value::String(requested_group)) => {
-                    return Err(format!(
-                        "plugin storage group '{requested_group}' is not owned by this plugin"
-                    )
-                    .into());
-                }
-                Some(_) => return Err("storage request 'group' must be a string".into()),
-            }
-            params.insert("group".into(), Value::String(group.into()));
+            let key = qualify_query(&prefix, &string_field(params, "key")?)?;
+            params.insert("key".into(), Value::String(key));
         }
         _ => {}
     }
@@ -83,18 +73,7 @@ fn string_field(params: &api::Map, field: &str) -> Result<Box<str>, Box<str>> {
     }
 }
 
-fn qualify_key(group: &str, query: &str) -> Result<Box<str>, Box<str>> {
-    let key = match query.split_once(':') {
-        Some((requested_group, key)) if requested_group == group => key,
-        Some((requested_group, _)) => {
-            return Err(format!(
-                "plugin storage group '{requested_group}' is not owned by this plugin"
-            )
-            .into());
-        }
-        None => query,
-    };
-
+fn qualify_key(prefix: &str, key: &str) -> Result<Box<str>, Box<str>> {
     if key.is_empty()
         || !key.split('.').all(|part| {
             !part.is_empty()
@@ -103,10 +82,18 @@ fn qualify_key(group: &str, query: &str) -> Result<Box<str>, Box<str>> {
                     .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
         })
     {
-        return Err(format!("invalid plugin storage key '{query}'").into());
+        return Err(format!("invalid plugin storage key '{key}'").into());
     }
 
-    Ok(format!("{group}:{key}").into())
+    Ok(format!("{prefix}.{key}").into())
+}
+
+fn qualify_query(prefix: &str, query: &str) -> Result<Box<str>, Box<str>> {
+    let Some(key) = query.strip_suffix(".*") else {
+        return qualify_key(prefix, query);
+    };
+    let key = qualify_key(prefix, key)?;
+    Ok(format!("{key}.*").into())
 }
 
 #[cfg(test)]
@@ -130,55 +117,65 @@ mod tests {
             call,
             params(&[(
                 "key",
-                Value::String("plugin.example_plugin:settings.theme".into())
+                Value::String("plugin.example_plugin.settings.theme".into())
             )])
         );
     }
 
     #[test]
-    fn only_the_own_storage_group_is_accepted() {
+    fn get_keys_are_qualified_as_plugin_queries() {
         let mut call = params(&[(
             "items",
-            Value::Array(vec![Value::String("other:key".into())]),
-        )]);
-        assert!(
-            sanitize_plugin_storage_call("example", api::StorageGetMethod::NAME, &mut call)
-                .is_err()
-        );
-
-        let mut call = params(&[(
-            "items",
-            Value::Array(vec![Value::String("plugin.example:key".into())]),
+            Value::Array(vec![
+                Value::String("other.key".into()),
+                Value::String("settings.*".into()),
+            ]),
         )]);
         sanitize_plugin_storage_call("example", api::StorageGetMethod::NAME, &mut call).unwrap();
         assert_eq!(
             call,
             params(&[(
                 "items",
-                Value::Array(vec![Value::String("plugin.example:key".into())])
+                Value::Array(vec![
+                    Value::String("plugin.example.other.key".into()),
+                    Value::String("plugin.example.settings.*".into()),
+                ])
             )])
         );
     }
 
     #[test]
-    fn storage_list_is_restricted_to_the_plugin_group() {
+    fn storage_list_is_restricted_to_the_plugin_prefix() {
         let mut call = params(&[]);
-        sanitize_plugin_storage_call("example", api::StorageListMethod::NAME, &mut call).unwrap();
-        assert_eq!(
-            call,
-            params(&[("group", Value::String("plugin.example".into()))])
-        );
-
-        let mut call = params(&[("group", Value::String("other".into()))]);
         assert!(
             sanitize_plugin_storage_call("example", api::StorageListMethod::NAME, &mut call)
                 .is_err()
+        );
+
+        let mut call = params(&[("key", Value::String("settings".into()))]);
+        sanitize_plugin_storage_call("example", api::StorageListMethod::NAME, &mut call).unwrap();
+        assert_eq!(
+            call,
+            params(&[("key", Value::String("plugin.example.settings".into()))])
+        );
+
+        let mut call = params(&[("key", Value::String("settings.*".into()))]);
+        sanitize_plugin_storage_call("example", api::StorageListMethod::NAME, &mut call).unwrap();
+        assert_eq!(
+            call,
+            params(&[("key", Value::String("plugin.example.settings.*".into()))])
         );
     }
 
     #[test]
     fn storage_keys_and_plugin_names_are_validated() {
         let mut call = params(&[("key", Value::String("bad key".into()))]);
+        assert!(
+            sanitize_plugin_storage_call("example", api::StorageSetMethod::NAME, &mut call)
+                .is_err()
+        );
+
+        let mut call = params(&[("key", Value::String("other:key".into()))]);
         assert!(
             sanitize_plugin_storage_call("example", api::StorageSetMethod::NAME, &mut call)
                 .is_err()

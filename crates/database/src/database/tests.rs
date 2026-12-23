@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use chrono::DateTime;
-use stride_api::{Task, TaskStatus};
+use chrono::{DateTime, Utc};
+use stride_api::{Task, TaskPriority, TaskQuery, TaskStatus};
 use stride_crdt::{
     actor::ActorId,
     change::{Change, Operation, Sequence, TaskOperation},
@@ -121,9 +121,92 @@ fn storage_is_available_after_migrations() -> Result<(), Box<dyn std::error::Err
     let transaction = db.transaction()?;
     let storage = StorageTransaction::new(transaction);
     storage.set(
-        "test:key",
+        "test.key",
         &stride_api::ConfigValue::Boolean { value: true },
     )?;
-    assert_eq!(storage.list()?.len(), 1);
+    assert_eq!(storage.get(&["test.*"])?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn task_query_composes_filter_terms() -> Result<(), Box<dyn std::error::Error>> {
+    let mut db = init()?;
+    let mut work = Task::new("work".into());
+    work.tags.push("work".into());
+    let mut personal = Task::new("personal".into());
+    personal.tags.extend(["work".into(), "personal".into()]);
+    let mut freelance = Task::new("freelance".into());
+    freelance.tags.push("freelance".into());
+
+    let mut transaction = db.task_transaction()?;
+    transaction.insert_task(&work)?;
+    transaction.insert_task(&personal)?;
+    transaction.insert_task(&freelance)?;
+    transaction.commit()?;
+
+    let term = "(+work or +freelance) -personal status:pending"
+        .parse::<TaskQuery>()
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let tasks = db.task_query(TaskQuery::And { terms: vec![term] }, None)?;
+
+    let ids = tasks.iter().map(|task| task.id).collect::<Vec<_>>();
+    assert!(ids.contains(&work.id));
+    assert!(ids.contains(&freelance.id));
+    assert!(!ids.contains(&personal.id));
+    Ok(())
+}
+
+#[test]
+fn task_query_translates_leaf_terms_to_sql() -> Result<(), Box<dyn std::error::Error>> {
+    let mut db = init()?;
+    let mut matching = Task::new("Send Invoice".into());
+    matching.project = Some("work.client".into());
+    matching.priority = Some(TaskPriority::High);
+    matching.due = Some(Utc::now());
+    matching.tags.push("billing".into());
+    let mut other = Task::new("Send Invoice".into());
+    other.project = Some("work.client".into());
+    other.priority = Some(TaskPriority::High);
+    other.due = Some(Utc::now());
+    other.tags.push("billing".into());
+    other.status = Some(TaskStatus::Done);
+
+    let mut transaction = db.task_transaction()?;
+    transaction.insert_task(&matching)?;
+    transaction.insert_task(&other)?;
+    transaction.commit()?;
+
+    let term = "project:work priority:high status:pending due:any +billing invoice"
+        .parse::<TaskQuery>()
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let tasks = db.task_query(TaskQuery::And { terms: vec![term] }, None)?;
+
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].id, matching.id);
+    Ok(())
+}
+
+#[test]
+fn task_query_not_terms_match_missing_fields() -> Result<(), Box<dyn std::error::Error>> {
+    let mut db = init()?;
+    let missing = Task::new("Missing fields".into());
+    let mut present = Task::new("Present fields".into());
+    present.project = Some("work".into());
+    present.priority = Some(TaskPriority::High);
+    present.due = Some(Utc::now());
+    present.tags.push("personal".into());
+
+    let mut transaction = db.task_transaction()?;
+    transaction.insert_task(&missing)?;
+    transaction.insert_task(&present)?;
+    transaction.commit()?;
+
+    let term = "!project:work status:pending"
+        .parse::<TaskQuery>()
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    let tasks = db.task_query(TaskQuery::And { terms: vec![term] }, None)?;
+
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].id, missing.id);
     Ok(())
 }

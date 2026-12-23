@@ -3,7 +3,7 @@ mod tests;
 
 use chrono::{DateTime, Utc};
 use indoc::indoc;
-use rusqlite::{Connection, OptionalExtension, Row, functions::FunctionFlags};
+use rusqlite::{Connection, OptionalExtension, Row, functions::FunctionFlags, types::Value};
 use stride_api::{
     BackendInstance, BackendInstanceState, Config, ConfigField, ConfigValue, Task, TaskAnnotation,
     TaskPriority, TaskQuery, TaskStatus, TaskUda,
@@ -14,7 +14,8 @@ use uuid::Uuid;
 use std::{collections::HashSet, path::Path, rc::Rc};
 
 use crate::{
-    Result, Sql, apply_migrations, database::transaction::TaskTransaction, task_status_to_sql,
+    Result, Sql, apply_migrations, conversion::task_priority_to_sql,
+    database::transaction::TaskTransaction, task_status_to_sql,
 };
 
 pub(crate) mod transaction;
@@ -91,8 +92,89 @@ LEFT JOIN
     task_udas_cte udas_cte ON udas_cte.task_id = task.id
 WHERE
     task.tombstone = 0
-    AND task.status IN rarray(?1)
 ";
+
+fn task_query_term_to_sql(term: &TaskQuery, parameters: &mut Vec<Value>) -> String {
+    let bind = |parameters: &mut Vec<Value>, value: Value| {
+        parameters.push(value);
+        format!("?{}", parameters.len())
+    };
+
+    match term {
+        TaskQuery::Id { id } => {
+            let id = bind(parameters, Value::Text(id.to_string()));
+            format!("task.id = {id}")
+        }
+        TaskQuery::Tag { tag } => {
+            let tag = bind(parameters, Value::Text(tag.to_string()));
+            format!(
+                "EXISTS (SELECT 1 FROM task_tag_table task_tag WHERE task_tag.task_id = task.id AND task_tag.tag_id = {tag})"
+            )
+        }
+        TaskQuery::Project { project } => {
+            let project = bind(parameters, Value::Text(project.to_string()));
+            format!(
+                "COALESCE(lower(task.project) = lower({project}) OR substr(lower(task.project), 1, length({project}) + 1) = lower({project}) || '.', 0)"
+            )
+        }
+        TaskQuery::Priority { priority } => {
+            let priority = bind(parameters, Value::Integer(task_priority_to_sql(*priority)));
+            format!("COALESCE(task.priority = {priority}, 0)")
+        }
+        TaskQuery::Status { status } => {
+            let status = bind(parameters, Value::Integer(task_status_to_sql(*status)));
+            format!("COALESCE(task.status = {status}, 0)")
+        }
+        TaskQuery::Due { due } => {
+            if *due {
+                "task.due IS NOT NULL".into()
+            } else {
+                "task.due IS NULL".into()
+            }
+        }
+        TaskQuery::Text { text } => {
+            let text = bind(parameters, Value::Text(text.to_string()));
+            format!("COALESCE(instr(lower(task.title), lower({text})) > 0, 0)")
+        }
+        TaskQuery::And { terms } => combine_task_query_terms(terms, "AND", "1", parameters),
+        TaskQuery::Or { terms } => combine_task_query_terms(terms, "OR", "0", parameters),
+        TaskQuery::Not { terms } => format!(
+            "NOT ({})",
+            combine_task_query_terms(terms, "AND", "1", parameters)
+        ),
+    }
+}
+
+fn combine_task_query_terms(
+    terms: &[TaskQuery],
+    operator: &str,
+    empty: &str,
+    parameters: &mut Vec<Value>,
+) -> String {
+    if terms.is_empty() {
+        return empty.into();
+    }
+    terms
+        .iter()
+        .map(|term| format!("({})", task_query_term_to_sql(term, parameters)))
+        .collect::<Vec<_>>()
+        .join(&format!(" {operator} "))
+}
+
+fn task_query_filter_to_sql(
+    connection: &Connection,
+    query: TaskQuery,
+) -> Result<rusqlite::Statement<'_>, rusqlite::Error> {
+    let mut parameters = Vec::new();
+    let predicate = combine_task_query_terms(&[query], "AND", "1", &mut parameters);
+    let query = format!("{SQL_ALL} AND {predicate}");
+    let mut statement = connection.prepare(&query)?;
+    for (index, parameter) in parameters.iter().enumerate() {
+        statement.raw_bind_parameter(index + 1, parameter)?;
+    }
+
+    Ok(statement)
+}
 
 const SQL_BY_ID: &str = r"
 WITH task_depends_cte AS (
@@ -330,61 +412,29 @@ impl Database {
         Ok(tasks)
     }
 
-    pub fn task_query(&mut self, query: &TaskQuery) -> Result<Vec<Task>> {
-        match query {
-            TaskQuery::Id { id } => {
-                let Some(tasks) = self.task_by_id(*id).transpose() else {
-                    return Ok(Vec::new());
-                };
-                Ok(vec![tasks?])
-            }
-            TaskQuery::Title {
-                title,
-                statuses,
-                limit,
-            } => {
-                // TODO: Optimize this by using sql directly.
-                let statuses: HashSet<TaskStatus> = statuses.iter().copied().collect();
-                let title = title.to_lowercase();
-                let mut tasks = self.tasks_by_status(&statuses)?;
-                tasks.retain(|task| {
-                    task.title
-                        .as_deref()
-                        .is_some_and(|task_title| task_title.to_lowercase() == title)
-                });
-                tasks.sort_unstable_by(|a, b| b.urgency().total_cmp(&a.urgency()));
-                tasks.truncate(limit.unwrap_or(usize::MAX));
-                Ok(tasks)
-            }
-            TaskQuery::Filter {
-                search,
-                statuses,
-                limit,
-            } => {
-                let statuses: HashSet<TaskStatus> = statuses.iter().copied().collect();
-                let search = search.to_lowercase();
-                let mut tasks = self.tasks_by_status(&statuses)?;
-                tasks.retain(|task| {
-                    task.title
-                        .as_deref()
-                        .is_some_and(|title| title.to_lowercase().contains(&search))
-                });
-                tasks.sort_unstable_by(|a, b| b.urgency().total_cmp(&a.urgency()));
-                tasks.truncate(limit.unwrap_or(usize::MAX));
-                Ok(tasks)
-            }
+    pub fn task_query(&mut self, query: TaskQuery, limit: Option<usize>) -> Result<Vec<Task>> {
+        let mut statement = task_query_filter_to_sql(&self.connection, query)?;
+
+        let mut tasks = Vec::new();
+        let mut rows = statement.raw_query();
+        while let Some(row) = rows.next()? {
+            tasks.push(Self::row_to_task(row)?);
         }
+        tasks.sort_unstable_by(|a, b| b.urgency().total_cmp(&a.urgency()));
+        tasks.truncate(limit.unwrap_or(usize::MAX));
+        Ok(tasks)
     }
 
     pub fn tasks_by_status(&mut self, status: &HashSet<TaskStatus>) -> Result<Vec<Task>> {
         let mut tasks = Vec::new();
-        let mut sql = self.connection.prepare_cached(SQL_ALL)?;
+        let query = format!("{SQL_ALL} AND task.status IN rarray(?1)");
+        let mut sql = self.connection.prepare_cached(&query)?;
         let statys_array = Rc::new(
             status
                 .iter()
                 .copied()
                 .map(task_status_to_sql)
-                .map(rusqlite::types::Value::from)
+                .map(Value::from)
                 .collect::<Vec<_>>(),
         );
         let task_iter = sql.query_map([statys_array], Self::row_to_task)?;

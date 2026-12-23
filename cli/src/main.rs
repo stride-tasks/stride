@@ -10,7 +10,8 @@ use std::{
 };
 use stride_api::{
     self as api, ConfigValue, RepositoryAddMethod, RepositoryExportMethod, RepositoryImportMethod,
-    RepositoryListMethod, StorageGetMethod, StorageSetMethod, Task, TaskPriority, TaskStatus,
+    RepositoryListMethod, StorageGetMethod, StorageSetMethod, Task, TaskPriority, TaskQuery,
+    TaskStatus,
 };
 use stride_backend_git::{
     GitBackend, SshHostListHandler, SshHostRemoveHandler, SshKeyAddHandler, SshKeyGenerateHandler,
@@ -33,6 +34,7 @@ use crate::{
 
 pub mod backend;
 pub mod cli;
+pub mod context;
 pub mod display;
 
 const APPLICATION_ID: &str = "org.stridetasks.stride";
@@ -238,7 +240,7 @@ fn apply_modifications(task: &mut Task, modifications: &TaskModifications) -> bo
     modified
 }
 
-const CURRENT_REPOSITORY_KEY: &str = "core:current-repository";
+const CURRENT_REPOSITORY_KEY: &str = "core.current-repository";
 
 async fn get_current_repository(engine: &Arc<Engine>) -> anyhow::Result<Option<Uuid>> {
     let result = engine
@@ -259,7 +261,7 @@ async fn set_current_repository(engine: &Arc<Engine>, id: Uuid) -> anyhow::Resul
         .execute(StorageSetMethod {
             repository_id: None,
             key: CURRENT_REPOSITORY_KEY.into(),
-            value: ConfigValue::Uuid { value: id },
+            value: Some(ConfigValue::Uuid { value: id }),
         })
         .await?;
     Ok(())
@@ -336,11 +338,26 @@ async fn async_main() -> anyhow::Result<ExitCode> {
 
     match mode {
         Mode::Search { filter } => {
-            let search = filter.join(" ").to_lowercase();
-            let status = [TaskStatus::Pending].into();
+            let active_context = context::active(&engine).await?;
+            let mut terms = active_context
+                .as_ref()
+                .map(|context| context.term().clone())
+                .into_iter()
+                .collect::<Vec<_>>();
+            if !filter.is_empty() {
+                terms.push(
+                    filter
+                        .join(" ")
+                        .parse::<TaskQuery>()
+                        .map_err(anyhow::Error::msg)?,
+                );
+            }
+            terms.push(TaskQuery::Status {
+                status: TaskStatus::Pending,
+            });
 
             let mut tasks = database
-                .tasks_by_status(&status)?
+                .task_query(TaskQuery::And { terms }, None)?
                 .into_iter()
                 .enumerate()
                 .map(|(index, task)| TaskItem {
@@ -351,13 +368,6 @@ async fn async_main() -> anyhow::Result<ExitCode> {
 
             #[allow(clippy::cast_possible_truncation)]
             tasks.sort_by_cached_key(|item| -(item.task.urgency() * 100.0) as i64);
-
-            tasks.retain(|item| {
-                item.task
-                    .title
-                    .as_ref()
-                    .is_some_and(|title| title.to_lowercase().contains(&search))
-            });
 
             let table = TaskTable::new()
                 .include("ID", TaskField::Index)
@@ -371,6 +381,9 @@ async fn async_main() -> anyhow::Result<ExitCode> {
                 .build(&tasks);
 
             println!("{table}");
+            if let Some(context) = active_context {
+                println!("Context: {}", context.name);
+            }
         }
         Mode::Add { modifiers } => {
             if modifiers.is_empty() {
@@ -423,6 +436,9 @@ async fn async_main() -> anyhow::Result<ExitCode> {
                 Ok(task)
             })?;
             transaction.commit()?;
+        }
+        Mode::Context { command, arguments } => {
+            context::handle(&engine, command, arguments).await?;
         }
         Mode::Modify { modifiers } => {
             let id = args

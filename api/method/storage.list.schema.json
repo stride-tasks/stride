@@ -20,11 +20,15 @@
                     "format": "uuid",
                     "description": "The repository whose storage is used. When omitted, the global (per application) storage is used."
                 },
-                "group": {
+                "key": {
                     "type": "string",
-                    "description": "An optional group to list. When omitted, all groups are listed."
+                    "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*(?:\\.\\*)?$",
+                    "description": "The dotted key to list. A key matches exactly; a key ending in '.*' matches all descendants."
                 }
-            }
+            },
+            "required": [
+                "key"
+            ]
         },
         "result": {
             "type": "object",

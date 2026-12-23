@@ -46,11 +46,7 @@ impl TypedCommandHandler for StorageListHandler {
         method: Self::Method,
     ) -> Result<crate::api::StorageListMethodResult> {
         let items = with_storage(&engine, method.repository_id, |storage| {
-            if let Some(group) = method.group.as_deref() {
-                storage.list_group(group)
-            } else {
-                storage.list()
-            }
+            storage.list_matching(&method.key)
         })
         .await?;
         Ok(crate::api::StorageListMethodResult { items })
@@ -90,7 +86,11 @@ impl TypedCommandHandler for StorageSetHandler {
         method: Self::Method,
     ) -> Result<crate::api::StorageSetMethodResult> {
         with_storage(&engine, method.repository_id, |storage| {
-            storage.set(&method.key, &method.value)?;
+            if let Some(value) = &method.value {
+                storage.set(&method.key, value)?;
+            } else {
+                storage.remove(&[method.key.as_ref()])?;
+            }
             storage.commit()
         })
         .await?;
@@ -101,32 +101,5 @@ impl TypedCommandHandler for StorageSetHandler {
             value: method.value,
         }));
         Ok(crate::api::StorageSetMethodResult {})
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct StorageRemoveHandler;
-
-#[async_trait]
-impl TypedCommandHandler for StorageRemoveHandler {
-    type Method = crate::api::StorageRemoveMethod;
-
-    async fn handle(
-        &self,
-        engine: Arc<Engine>,
-        method: Self::Method,
-    ) -> Result<crate::api::StorageRemoveMethodResult> {
-        let removed = with_storage(&engine, method.repository_id, |storage| {
-            storage.remove(&method.items)
-        })
-        .await?;
-
-        for key in removed {
-            engine.notify(Box::new(crate::api::StorageRemovedNotification {
-                repository_id: method.repository_id,
-                key,
-            }));
-        }
-        Ok(crate::api::StorageRemoveMethodResult {})
     }
 }

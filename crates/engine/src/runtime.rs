@@ -7,10 +7,7 @@ use std::thread::{self, JoinHandle};
 #[derive(Debug)]
 pub(crate) struct Runtime {
     executor: Arc<Executor<'static>>,
-
-    #[allow(unused)]
     shutdown_tx: async_channel::Sender<()>,
-    #[allow(unused)]
     workers: Mutex<Vec<JoinHandle<()>>>,
 }
 
@@ -26,14 +23,14 @@ impl Runtime {
 
         let workers = (0..num_threads)
             .map(|i| {
-                let ex = Arc::clone(&executor);
-                let rx = shutdown_rx.clone(); // Keep the receiver for each worker
+                let executor = Arc::clone(&executor);
+                let shutdown_rx = shutdown_rx.clone();
 
                 thread::Builder::new()
                     .name(format!("stride-runtime-worker-{i}"))
                     .spawn(move || {
-                        smol::block_on(ex.run(async move {
-                            let _ = rx.recv().await;
+                        smol::block_on(executor.run(async move {
+                            let _ = shutdown_rx.recv().await;
                         }));
                     })
                     .expect("unable to create thread pool")
@@ -55,14 +52,7 @@ impl Runtime {
     }
 
     pub(crate) fn wait_for_tasks(&self) {
-        // Close the shutdown channel to signal all workers to stop.
         self.shutdown_tx.close();
-
-        future::block_on(async {
-            if !self.executor.is_empty() {
-                self.executor.tick().await;
-            }
-        });
 
         let mut lock = self
             .workers
@@ -71,5 +61,12 @@ impl Runtime {
         for worker in lock.drain(..) {
             let _result = worker.join();
         }
+        drop(lock);
+
+        future::block_on(async {
+            while !self.executor.is_empty() {
+                self.executor.tick().await;
+            }
+        });
     }
 }

@@ -111,7 +111,7 @@ impl From<serde_json::Error> for PluginStorageError {
 
 /// Plugin-scoped access to global or repository storage.
 ///
-/// Keys are unqualified; the plugin manager assigns each plugin its own group.
+/// Keys are unqualified; the plugin manager assigns each plugin its own prefix.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PluginStorage {
     repository_id: Option<uuid::Uuid>,
@@ -134,15 +134,15 @@ impl PluginStorage {
         }
     }
 
-    /// Emits a request to list this plugin's storage items.
+    /// Emits a request to list storage items matching the given unqualified query.
     ///
     /// # Errors
     ///
-    /// Returns an error if the method cannot be serialized.
-    pub fn list(&self) -> Result<(), PluginStorageError> {
+    /// Returns an error if the query is invalid or the method cannot be serialized.
+    pub fn list(&self, query: impl AsRef<str>) -> Result<(), PluginStorageError> {
         emit_method(&api::StorageListMethod {
             repository_id: self.repository_id,
-            group: None,
+            key: unqualified_query(query.as_ref())?,
         })?;
         Ok(())
     }
@@ -155,7 +155,7 @@ impl PluginStorage {
     pub fn get<K: AsRef<str>>(&self, keys: &[K]) -> Result<(), PluginStorageError> {
         let items = keys
             .iter()
-            .map(|key| unqualified_key(key.as_ref()))
+            .map(|key| unqualified_query(key.as_ref()))
             .collect::<Result<Vec<_>, _>>()?;
         emit_method(&api::StorageGetMethod {
             repository_id: self.repository_id,
@@ -166,10 +166,16 @@ impl PluginStorage {
 
     /// Emits a request to set an unqualified key.
     ///
+    /// Setting value to [`None`] will remove the key-value pair.
+    ///
     /// # Errors
     ///
     /// Returns an error if the key is invalid or the method cannot be serialized.
-    pub fn set(&self, key: &str, value: api::ConfigValue) -> Result<(), PluginStorageError> {
+    pub fn set(
+        &self,
+        key: &str,
+        value: Option<api::ConfigValue>,
+    ) -> Result<(), PluginStorageError> {
         let key = unqualified_key(key)?;
         emit_method(&api::StorageSetMethod {
             repository_id: self.repository_id,
@@ -178,38 +184,26 @@ impl PluginStorage {
         })?;
         Ok(())
     }
-
-    /// Emits a request to remove the given unqualified keys.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if a key is invalid or the method cannot be serialized.
-    pub fn remove<K: AsRef<str>>(&self, keys: &[K]) -> Result<(), PluginStorageError> {
-        let items = keys
-            .iter()
-            .map(|key| unqualified_key(key.as_ref()))
-            .collect::<Result<Vec<_>, _>>()?;
-        emit_method(&api::StorageRemoveMethod {
-            repository_id: self.repository_id,
-            items,
-        })?;
-        Ok(())
-    }
 }
 
 fn unqualified_key(key: &str) -> Result<Box<str>, PluginStorageError> {
-    if key.is_empty()
-        || key.contains(':')
-        || !key.split('.').all(|part| {
-            !part.is_empty()
-                && part
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-        })
-    {
+    if !key.split('.').all(|part| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    }) {
         return Err(PluginStorageError::InvalidKey(key.into()));
     }
     Ok(key.into())
+}
+
+fn unqualified_query(query: &str) -> Result<Box<str>, PluginStorageError> {
+    let Some(key) = query.strip_suffix(".*") else {
+        return unqualified_key(query);
+    };
+    unqualified_key(key)?;
+    Ok(query.into())
 }
 
 #[cfg(test)]
@@ -219,8 +213,12 @@ mod tests {
     #[test]
     fn plugin_storage_keys_must_be_unqualified_names() {
         assert!(unqualified_key("settings.theme").is_ok());
-        for key in ["", "group:key", "a..b", "bad key", "é"] {
+        assert!(unqualified_query("settings.*").is_ok());
+        for key in ["", "group:key", "a..b", "bad key", "é", "settings.*"] {
             assert!(unqualified_key(key).is_err(), "{key}");
+        }
+        for query in ["", "*", "a.*.b", "a.**"] {
+            assert!(unqualified_query(query).is_err(), "{query}");
         }
     }
 }

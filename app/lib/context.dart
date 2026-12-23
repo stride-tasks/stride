@@ -22,7 +22,7 @@ class RustContext {
   static final ValueNotifier<Map<UuidValue, RepositoryStatus>>
   syncingRepositories = ValueNotifier({});
 
-  static SettingStorage? _settingStorage;
+  static late SettingStorage _settingStorage;
   static late ValueNotifier<Setting> setting;
 
   // Every isolate attaches to the already running worker on first use.
@@ -80,14 +80,6 @@ class RustContext {
             body,
           );
         }
-      } else if (notification is StorageChangedNotification) {
-        if (notification.repositoryId == null) {
-          _settingStorage?.onChanged(notification.key, notification.value);
-        }
-      } else if (notification is StorageRemovedNotification) {
-        if (notification.repositoryId == null) {
-          _settingStorage?.onChanged(notification.key, null);
-        }
       } else if (notification is RepositorySyncStartedNotification) {
         syncingRepositories.value = {
           ...syncingRepositories.value,
@@ -105,7 +97,7 @@ class RustContext {
     });
 
     _settingStorage = await SettingStorage.load();
-    setting = _settingStorage!.notifier;
+    setting = _settingStorage.notifier;
 
     setting.addListener(() {
       Background.configurePeriodicSync(
@@ -141,9 +133,9 @@ class RustContext {
   }
 
   static Future<Result> execute<Result>(Method<Result> method) async {
-    final factory =
-        SerdeRegistry.getByType(method.runtimeType)
-            as SerdeFactory<Method<Result>>;
+    final factory = SerdeRegistry.getByType(
+      method.runtimeType,
+    ) as SerdeFactory<Method<Result>>;
 
     final result = await _worker.execute(
       method: method.getName(),

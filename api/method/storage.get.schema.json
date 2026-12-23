@@ -1,7 +1,7 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "$id": "https://stride-tasks.github.io/stride/api/method/storage.get.schema.json",
-    "description": "Gets the values of the specified keys. Keys that are not stored are omitted from the result.",
+    "description": "Gets values for exact dotted keys. A terminal '.*' returns all descendants instead. Keys that are not stored are omitted from the result.",
     "type": "object",
     "required": [
         "method",
@@ -21,10 +21,11 @@
                     "description": "The repository whose storage is used. When omitted, the global (per application) storage is used."
                 },
                 "items": {
-                    "description": "The `group:key` queries to retrieve the values of.",
+                    "description": "The dotted keys to retrieve. A key ending in '.*' matches all descendants, excluding the key itself.",
                     "type": "array",
                     "items": {
-                        "type": "string"
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*(?:\\.\\*)?$"
                     }
                 }
             },

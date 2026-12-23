@@ -130,7 +130,9 @@ impl PluginManager {
                 task_permission.is_some_and(|task| task.remove),
                 "task.remove",
             ),
-            api::RepositoryTaskQueryMethod::NAME => {
+            api::TaskQueryParseMethod::NAME
+            | api::TaskQueryFormatMethod::NAME
+            | api::RepositoryTaskQueryMethod::NAME => {
                 (task_permission.is_some_and(|task| task.query), "task.query")
             }
             api::RepositoryExportMethod::NAME => {
@@ -145,8 +147,7 @@ impl PluginManager {
             }
             api::StorageListMethod::NAME
             | api::StorageGetMethod::NAME
-            | api::StorageSetMethod::NAME
-            | api::StorageRemoveMethod::NAME => (true, "storage"),
+            | api::StorageSetMethod::NAME => (true, "storage"),
             _ => return Some(format!("unsupported API method '{method}'").into()),
         };
 

@@ -15,8 +15,7 @@
         "params": {
             "type": "object",
             "required": [
-                "key",
-                "value"
+                "key"
             ],
             "properties": {
                 "repository-id": {
@@ -26,7 +25,7 @@
                 },
                 "key": {
                     "type": "string",
-                    "description": "The `group:key` that was added or changed."
+                    "description": "The dotted key that was added or changed."
                 },
                 "value": {
                     "$ref": "https://stride-tasks.github.io/stride/api/type/config.value.schema.json",

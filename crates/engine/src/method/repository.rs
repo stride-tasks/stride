@@ -534,7 +534,10 @@ impl TypedCommandHandler for RepositoryTaskQueryHandler {
         method: Self::Method,
     ) -> Result<crate::api::RepositoryTaskQueryMethodResult> {
         let repository = engine.open_repository(method.repository_id).await?;
-        let tasks = repository.lock_database().await.task_query(&method.query)?;
+        let tasks = repository
+            .lock_database()
+            .await
+            .task_query(method.query, None)?;
 
         Ok(crate::api::RepositoryTaskQueryMethodResult { tasks })
     }
